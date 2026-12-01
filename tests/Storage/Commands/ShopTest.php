@@ -120,6 +120,35 @@ class ShopTest extends TestCase
         $this->assertFalse($shop->trashed());
     }
 
+    public function testSoftDeleteReturnsFalseWhenShopIsAlreadySoftDeleted(): void
+    {
+        // Create a shop and soft delete it, as a first uninstall webhook would
+        $shop = factory($this->model)->create();
+        $this->assertTrue($this->command->softDelete($shop->getId()));
+
+        // A duplicate uninstall webhook soft deletes the same shop again
+        $this->assertFalse(
+            $this->command->softDelete($shop->getId())
+        );
+
+        $shop->refresh();
+        $this->assertTrue($shop->trashed());
+    }
+
+    public function testSoftDeleteReturnsFalseWhenShopDoesNotExist(): void
+    {
+        $this->assertFalse(
+            $this->command->softDelete(ShopId::fromNative(999999))
+        );
+    }
+
+    public function testRestoreReturnsFalseWhenShopDoesNotExist(): void
+    {
+        $this->assertFalse(
+            $this->command->restore(ShopId::fromNative(999999))
+        );
+    }
+
     public function testSetAsFreemium(): void
     {
         // Create a shop
