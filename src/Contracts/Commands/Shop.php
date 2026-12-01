@@ -81,7 +81,7 @@ interface Shop
      *
      * @param ShopIdValue $shopId The shop's ID.
      *
-     * @return bool
+     * @return bool False if the shop cannot be found (e.g. it is already soft deleted).
      */
     public function softDelete(ShopIdValue $shopId): bool;
 
@@ -90,7 +90,7 @@ interface Shop
      *
      * @param ShopIdValue $shopId The shop's ID.
      *
-     * @return bool
+     * @return bool False if the shop cannot be found.
      */
     public function restore(ShopIdValue $shopId): bool;
 
