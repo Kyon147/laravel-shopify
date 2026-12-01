@@ -3,6 +3,8 @@
 namespace Osiset\ShopifyApp\Test\Messaging\Jobs;
 
 use Illuminate\Support\Facades\Event;
+use Mockery\MockInterface;
+use Osiset\ShopifyApp\Contracts\Commands\Shop as IShopCommand;
 use Osiset\ShopifyApp\Messaging\Events\AppUninstalledEvent;
 use Osiset\ShopifyApp\Messaging\Jobs\AppUninstalledJob;
 use Osiset\ShopifyApp\Objects\Enums\ChargeStatus;
@@ -56,5 +58,25 @@ class AppUninstalledTest extends TestCase
         $this->assertNull($shop->shopify_offline_refresh_token);
         $this->assertNull($shop->shopify_offline_access_token_expires_at);
         Event::assertDispatched(AppUninstalledEvent::class);
+    }
+
+    public function testJobDoesNotDispatchEventWhenShopWasAlreadySoftDeleted(): void
+    {
+        $shop = factory($this->model)->create();
+
+        // A duplicate uninstall webhook soft deleted the shop after this job looked it up
+        $this->mock(IShopCommand::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('clean')->andReturn(true);
+            $mock->shouldReceive('setAsFreemium')->andReturn(true);
+            $mock->shouldReceive('softDelete')->once()->andReturn(false);
+        });
+
+        Event::fake();
+        AppUninstalledJob::dispatchSync(
+            $shop->getDomain()->toNative(),
+            json_decode(file_get_contents(__DIR__.'/../../fixtures/app_uninstalled.json'))
+        );
+
+        Event::assertNotDispatched(AppUninstalledEvent::class);
     }
 }
