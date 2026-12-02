@@ -24,20 +24,22 @@ class SessionTokenTest extends TestCase
         file_put_contents($directory.'/form.blade.php', '<form>@sessionToken</form>');
         View::addLocation($directory);
 
-        $this->app->instance('request', Request::create('/', 'GET', ['host' => 'aG9zdC1vbmU', 'shop' => 'one.myshopify.com']));
-        $first = View::make('form')->render();
+        try {
+            $this->app->instance('request', Request::create('/', 'GET', ['host' => 'aG9zdC1vbmU', 'shop' => 'one.myshopify.com']));
+            $first = View::make('form')->render();
 
-        $this->app->instance('request', Request::create('/', 'GET', ['host' => 'aG9zdC10d28', 'shop' => 'two.myshopify.com']));
-        $second = View::make('form')->render();
+            $this->app->instance('request', Request::create('/', 'GET', ['host' => 'aG9zdC10d28', 'shop' => 'two.myshopify.com']));
+            $second = View::make('form')->render();
 
-        $this->assertStringContainsString('name="host" value="aG9zdC1vbmU"', $first);
-        $this->assertStringContainsString('name="shop" value="one.myshopify.com"', $first);
-        $this->assertStringContainsString('name="host" value="aG9zdC10d28"', $second);
-        $this->assertStringContainsString('name="shop" value="two.myshopify.com"', $second);
-        $this->assertStringNotContainsString('one.myshopify.com', $second);
-
-        unlink($directory.'/form.blade.php');
-        rmdir($directory);
+            $this->assertStringContainsString('name="host" value="aG9zdC1vbmU"', $first);
+            $this->assertStringContainsString('name="shop" value="one.myshopify.com"', $first);
+            $this->assertStringContainsString('name="host" value="aG9zdC10d28"', $second);
+            $this->assertStringContainsString('name="shop" value="two.myshopify.com"', $second);
+            $this->assertStringNotContainsString('one.myshopify.com', $second);
+        } finally {
+            unlink($directory.'/form.blade.php');
+            rmdir($directory);
+        }
     }
 
     public function testValuesAreEscaped(): void
