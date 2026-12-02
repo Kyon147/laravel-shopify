@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Route;
 use Osiset\ShopifyApp\Http\Controllers\AuthController;
 use Osiset\ShopifyApp\Http\Controllers\BillingController;
 use Osiset\ShopifyApp\Http\Controllers\HomeController;
+use Osiset\ShopifyApp\Http\Middleware\IframeProtection;
 use Osiset\ShopifyApp\Util;
 
 // Check if manual routes override is to be use
@@ -26,7 +27,7 @@ if ($manualRoutes) {
 Route::group([
     'domain' => Util::getShopifyConfig('domain'),
     'prefix' => Util::getShopifyConfig('prefix'),
-    'middleware' => ['web'],
+    'middleware' => ['web', IframeProtection::class],
 ], function () use ($manualRoutes) {
     /*
     |--------------------------------------------------------------------------

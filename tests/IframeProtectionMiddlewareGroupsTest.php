@@ -5,6 +5,7 @@ namespace Osiset\ShopifyApp\Test;
 use Illuminate\Foundation\Application;
 use Orchestra\Testbench\Attributes\DefineEnvironment;
 use Osiset\ShopifyApp\Http\Middleware\IframeProtection;
+use Osiset\ShopifyApp\Util;
 
 class IframeProtectionMiddlewareGroupsTest extends TestCase
 {
@@ -32,6 +33,23 @@ class IframeProtectionMiddlewareGroupsTest extends TestCase
         $this->assertContains(IframeProtection::class, $this->middlewareGroup('web'));
     }
 
+    public function testPackageRoutesKeepTheMiddlewareOnceByDefault(): void
+    {
+        $this->assertSame(1, $this->countOnPackageRoute());
+    }
+
+    #[DefineEnvironment('useShopifyGroup')]
+    public function testPackageRoutesKeepTheMiddlewareWithAnotherGroup(): void
+    {
+        $this->assertSame(1, $this->countOnPackageRoute());
+    }
+
+    #[DefineEnvironment('useNoGroups')]
+    public function testPackageRoutesKeepTheMiddlewareWithNoGroups(): void
+    {
+        $this->assertSame(1, $this->countOnPackageRoute());
+    }
+
     protected function useShopifyGroup(Application $app): void
     {
         $app['config']->set('shopify-app.iframe_protection_middleware_groups', ['shopify']);
@@ -47,6 +65,19 @@ class IframeProtectionMiddlewareGroupsTest extends TestCase
         $config = $app['config']->get('shopify-app');
         unset($config['iframe_protection_middleware_groups']);
         $app['config']->set('shopify-app', $config);
+    }
+
+    private function countOnPackageRoute(): int
+    {
+        $router = $this->app['router'];
+        $route = $router->getRoutes()->getByName(Util::getShopifyConfig('route_names.home'));
+
+        $this->assertNotNull($route);
+
+        return count(array_filter(
+            $router->gatherRouteMiddleware($route),
+            fn ($middleware) => $middleware === IframeProtection::class
+        ));
     }
 
     private function middlewareGroup(string $name): array
