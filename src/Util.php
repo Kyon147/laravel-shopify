@@ -210,7 +210,7 @@ class Util
     public static function verifyWithApiSecrets(callable $verify, $shop = null): bool
     {
         $secret = self::getShopifyConfig('api_secret', $shop);
-        if ($verify($secret)) {
+        if (! empty($secret) && $verify($secret)) {
             return true;
         }
 

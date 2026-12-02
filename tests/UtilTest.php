@@ -185,6 +185,24 @@ class UtilTest extends TestCase
         $this->assertSame(['old-secret'], $checked);
     }
 
+    public function testVerifyWithApiSecretsSkipsAnEmptyPrimarySecret(): void
+    {
+        $this->app['config']->set('shopify-app.api_secret_old', 'old-secret');
+        $checked = [];
+        $verify = function (string $secret) use (&$checked) {
+            $checked[] = $secret;
+
+            return $secret === 'old-secret';
+        };
+
+        foreach ([null, ''] as $empty) {
+            $checked = [];
+            $this->app['config']->set('shopify-app.api_secret', $empty);
+            $this->assertTrue(Util::verifyWithApiSecrets($verify));
+            $this->assertSame(['old-secret'], $checked);
+        }
+    }
+
     public function testVerifyWithApiSecretsUsesConfigApiCallback(): void
     {
         $this->app['config']->set('shopify-app.config_api_callback', function (string $key, $shop) {

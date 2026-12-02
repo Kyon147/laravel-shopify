@@ -174,12 +174,7 @@ class ApiHelper implements IApiHelper
         unset($params['hmac']);
         foreach ($params as $value) {
             if (! is_scalar($value) && $value !== null) {
-                if ($secret === $this->api->getOptions()->getApiSecret()) {
-                    // Arrays are not escaped by Shopify the same way, keep the existing behaviour
-                    return $this->api->verifyRequest($request);
-                }
-
-                // Build the same message as the API library, signed with the given secret
+                // Arrays are not escaped by Shopify the same way, build the message the same way the API library does
                 ksort($params);
 
                 return hash_equals(hash_hmac('sha256', urldecode(http_build_query($params)), $secret), $request['hmac']);
