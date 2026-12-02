@@ -150,7 +150,7 @@ class ChargeHelperTest extends TestCase
             'status' => ChargeStatus::CANCELLED()->toNative(),
             'trial_days' => 7,
             'trial_ends_on' => '2020-01-10',
-            'cancelled_on' => '2020-01-10',
+            'cancelled_on' => '2020-01-09',
         ]);
         $this->chargeHelper->useCharge($seed['charge']->getReference());
 
