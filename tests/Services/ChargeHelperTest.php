@@ -3,6 +3,7 @@
 namespace Osiset\ShopifyApp\Test\Services;
 
 use Gnikyt\BasicShopifyAPI\ResponseAccess;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Osiset\ShopifyApp\Objects\Enums\ChargeStatus;
 use Osiset\ShopifyApp\Objects\Transfers\PlanDetails;
@@ -98,10 +99,62 @@ class ChargeHelperTest extends TestCase
         $this->chargeHelper->useCharge($seed['charge']->getReference());
 
         $this->assertFalse($this->chargeHelper->isActiveTrial());
-        $this->assertSame(5, $this->chargeHelper->remainingTrialDaysFromCancel());
+        $this->assertSame(4, $this->chargeHelper->remainingTrialDaysFromCancel());
         $this->assertNull($this->chargeHelper->pastDaysForPeriod());
         $this->assertTrue($this->chargeHelper->hasExpired());
         $this->assertSame(0, $this->chargeHelper->remainingDaysForPeriod());
+    }
+
+    public function testTrialCancelledOnTheDayOfInstallUsesADay(): void
+    {
+        $seed = $this->seedData([
+            'status' => ChargeStatus::CANCELLED()->toNative(),
+            'trial_days' => 3,
+            'activated_on' => '2024-06-12',
+            'trial_ends_on' => '2024-06-15',
+            'cancelled_on' => '2024-06-12',
+        ]);
+        $this->chargeHelper->useCharge($seed['charge']->getReference());
+
+        $this->assertSame(2, $this->chargeHelper->remainingTrialDaysFromCancel());
+    }
+
+    public function testRepeatedSameDayReinstallsUseUpTheTrial(): void
+    {
+        $trialDays = 3;
+        $day = Carbon::parse('2024-06-12');
+        $seen = [];
+
+        while ($trialDays > 0 && count($seen) < 10) {
+            $seed = $this->seedData([
+                'charge_id' => 20000 + count($seen),
+                'status' => ChargeStatus::CANCELLED()->toNative(),
+                'trial_days' => $trialDays,
+                'activated_on' => $day->format('Y-m-d'),
+                'trial_ends_on' => $day->copy()->addDays($trialDays)->format('Y-m-d'),
+                'cancelled_on' => $day->format('Y-m-d'),
+            ]);
+            $this->chargeHelper->useCharge($seed['charge']->getReference());
+
+            $trialDays = $this->chargeHelper->remainingTrialDaysFromCancel();
+            $seen[] = $trialDays;
+            $day->addDay();
+        }
+
+        $this->assertSame([2, 1, 0], $seen);
+    }
+
+    public function testTrialCancelledOnTheLastDayLeavesNothing(): void
+    {
+        $seed = $this->seedData([
+            'status' => ChargeStatus::CANCELLED()->toNative(),
+            'trial_days' => 7,
+            'trial_ends_on' => '2020-01-10',
+            'cancelled_on' => '2020-01-09',
+        ]);
+        $this->chargeHelper->useCharge($seed['charge']->getReference());
+
+        $this->assertSame(0, $this->chargeHelper->remainingTrialDaysFromCancel());
     }
 
     public function testBeginEndPeriod(): void
