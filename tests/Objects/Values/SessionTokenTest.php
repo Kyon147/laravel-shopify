@@ -49,6 +49,17 @@ class SessionTokenTest extends TestCase
 
         $this->assertSame('', $st->getIssuer());
         $this->assertSame('', $st->getSubject());
+
+        $this->assertTrue($st->isFromExtension());
+        $this->assertFalse($st->isFromAdmin());
+    }
+
+    public function testAdminTokenIsNotAnExtensionToken(): void
+    {
+        $st = SessionToken::fromNative($this->buildToken());
+
+        $this->assertTrue($st->isFromAdmin());
+        $this->assertFalse($st->isFromExtension());
     }
 
     public function testShouldProcessForValidToken(): void

@@ -158,6 +158,33 @@ abstract class TestCase extends OrchestraTestCase
         return sprintf('%s.%s', $payload, $encodedHmac->toNative());
     }
 
+    /**
+     * Build a checkout or customer account UI extension session token.
+     * Unlike admin tokens, these have no iss or sid, dest is the bare shop domain, and sub is the buyer.
+     */
+    protected function buildExtensionToken(array $values = []): string
+    {
+        $defaults = $this->tokenDefaults;
+        $this->tokenDefaults = array_merge(
+            [
+                'dest' => 'shop-name.myshopify.com',
+                'aud' => Util::getShopifyConfig('api_key'),
+                'sub' => 'gid://shopify/Customer/123456789',
+                'exp' => $defaults['exp'],
+                'nbf' => $defaults['nbf'],
+                'iat' => $defaults['iat'],
+                'jti' => '11111111-1111-1111-1111-111111111111',
+            ],
+            $values
+        );
+
+        try {
+            return $this->buildToken();
+        } finally {
+            $this->tokenDefaults = $defaults;
+        }
+    }
+
     protected function runMiddleware(string $middleware, Request $requestInstance = null, Closure $cb = null): array
     {
         $called = false;
