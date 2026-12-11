@@ -2,6 +2,7 @@
 
 namespace Osiset\ShopifyApp\Http\Middleware;
 
+use Assert\Assert;
 use Assert\AssertionFailedException;
 use Closure;
 use Illuminate\Auth\AuthManager;
@@ -134,6 +135,10 @@ class VerifyShopify
         try {
             // Try and process the token
             $token = SessionToken::fromNative($tokenSource);
+
+            // Checkout and customer account UI extension tokens are issued to buyers, so they
+            // must never authenticate as the merchant. Use verify.shopify.extension for those routes.
+            Assert::that($token->isFromAdmin())->true(SessionToken::EXCEPTION_INVALID);
         } catch (AssertionFailedException $e) {
             // Invalid or expired token, we need a new one
             return $this->handleInvalidToken($request, $e);
