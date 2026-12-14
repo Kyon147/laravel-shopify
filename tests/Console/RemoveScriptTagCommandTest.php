@@ -71,6 +71,23 @@ class RemoveScriptTagCommandTest extends TestCase
         $this->assertSame(['get_script_tags', 'empty'], ApiStub::$stubFiles);
     }
 
+    public function testContinuesAndFailsWhenADeleteFails(): void
+    {
+        $shop = factory($this->model)->create();
+        ApiStub::stubResponses(['get_script_tags', 'empty_with_error', 'empty']);
+
+        $this
+            ->artisan("shopify-app:remove-script-tag {$shop->name}")
+            ->expectsOutput('  [FAILED] 421379493: Unknown error')
+            ->doesntExpectOutput('  - Removed 421379493 (https://js-aplenty.com/bar.js)')
+            ->expectsOutput('  - Removed 596726825 (https://js-aplenty.com/foo.js)')
+            ->expectsOutput("Removed 1 script tag(s) from {$shop->name}. 1 failed.")
+            ->assertExitCode(1);
+
+        // Both deletes were attempted
+        $this->assertEmpty(ApiStub::$stubFiles);
+    }
+
     public function testDryRunDoesNotDelete(): void
     {
         $shop = factory($this->model)->create();
