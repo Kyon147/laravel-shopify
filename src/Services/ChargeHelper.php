@@ -3,6 +3,7 @@
 namespace Osiset\ShopifyApp\Services;
 
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
 use Osiset\ShopifyApp\Contracts\Queries\Charge as IChargeQuery;
 use Osiset\ShopifyApp\Contracts\ShopModel as IShopModel;
@@ -21,6 +22,13 @@ use Osiset\ShopifyApp\Util;
  */
 class ChargeHelper
 {
+    /**
+     * The default `billing_redirect`, which points at the package's billing process route.
+     *
+     * @var string
+     */
+    public const DEFAULT_BILLING_REDIRECT = '/billing/process';
+
     /**
      * The querier for charges.
      *
@@ -207,26 +215,40 @@ class ChargeHelper
         $transfer->trialDays = $this->determineTrialDaysRemaining($plan, $shop);
         $transfer->cappedAmount = $isCapped ? $plan->capped_amount : null;
         $transfer->terms = $isCapped ? $plan->terms : null;
-        $billingRedirect = (string) Util::getShopifyConfig('billing_redirect');
-        $prefix = trim((string) Util::getShopifyConfig('prefix'), '/');
-
-        if ($prefix !== '' && !URL::isValidUrl($billingRedirect)) {
-            $trimmedRedirect = ltrim($billingRedirect, '/');
-
-            if ($trimmedRedirect !== $prefix && !str_starts_with($trimmedRedirect, $prefix.'/')) {
-                $billingRedirect = '/'.$prefix.($trimmedRedirect !== '' ? '/'.$trimmedRedirect : '');
-            }
-        }
-
-        $transfer->returnUrl = URL::secure(
-            $billingRedirect,
-            ['plan' => $plan->getId()->toNative()]
-        ).'?'.http_build_query([
+        $transfer->returnUrl = $this->billingRedirectUrl($plan).'?'.http_build_query([
             'shop' => $shop->getDomain()->toNative(),
             'host' => $host,
         ]);
 
         return $transfer;
+    }
+
+    /**
+     * The URL Shopify sends the merchant back to after they accept or decline a charge.
+     *
+     * The default `billing_redirect` points at the package's billing process route. When the package
+     * registers that route, the URL is built from it so it includes the package's `prefix`.
+     * A custom `billing_redirect`, or a route the app registers itself, is used exactly as set.
+     *
+     * @param Plan $plan The plan.
+     *
+     * @return string
+     */
+    protected function billingRedirectUrl(Plan $plan): string
+    {
+        $billingRedirect = Util::getShopifyConfig('billing_redirect');
+        $routeName = Util::getShopifyConfig('route_names.billing.process');
+        $manualRoutes = Util::getShopifyConfig('manual_routes');
+
+        if (
+            $billingRedirect === self::DEFAULT_BILLING_REDIRECT
+            && Util::registerPackageRoute('billing.process', $manualRoutes ? explode(',', $manualRoutes) : false)
+            && Route::has($routeName)
+        ) {
+            $billingRedirect = URL::route($routeName, [], false);
+        }
+
+        return URL::secure($billingRedirect, ['plan' => $plan->getId()->toNative()]);
     }
 
     /**
@@ -309,8 +331,9 @@ class ChargeHelper
 
         // Ensure cancelled date happened before the trial was supposed to end
         if ($this->charge->isCancelled() && $cancelledDate->lte($trialEndsDate)) {
-            // Diffeence the two dates and subtract from the total trial days to get whats remaining
-            return (int) ($this->charge->trial_days - ($this->charge->trial_days - $cancelledDate->diffInDays($trialEndsDate)));
+            // Charge dates are stored without a time, so the day of cancellation counts as used.
+            // Otherwise uninstalling on the day of install would use no trial days at all.
+            return max(0, (int) $cancelledDate->diffInDays($trialEndsDate) - 1);
         }
 
         return 0;
