@@ -170,7 +170,7 @@ class ChargeHelper
         }
 
         return $this->isActiveTrial() ?
-            Carbon::today()->diffInDays($this->charge->trial_ends_on) :
+            (int) Carbon::today()->diffInDays($this->charge->trial_ends_on) :
             0;
     }
 
@@ -298,8 +298,9 @@ class ChargeHelper
 
         // Ensure cancelled date happened before the trial was supposed to end
         if ($this->charge->isCancelled() && $cancelledDate->lte($trialEndsDate)) {
-            // Diffeence the two dates and subtract from the total trial days to get whats remaining
-            return $this->charge->trial_days - ($this->charge->trial_days - $cancelledDate->diffInDays($trialEndsDate));
+            // Charge dates are stored without a time, so the day of cancellation counts as used.
+            // Otherwise uninstalling on the day of install would use no trial days at all.
+            return max(0, (int) $cancelledDate->diffInDays($trialEndsDate) - 1);
         }
 
         return 0;

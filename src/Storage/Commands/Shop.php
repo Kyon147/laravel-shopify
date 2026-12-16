@@ -131,6 +131,11 @@ class Shop implements ShopCommand
     public function softDelete(ShopIdValue $shopId): bool
     {
         $shop = $this->getShop($shopId);
+        if ($shop === null) {
+            // Already soft deleted (e.g. by a duplicate uninstall webhook) or never existed.
+            return false;
+        }
+
         $shop->charges()->delete();
 
         return $shop->delete();
@@ -142,6 +147,10 @@ class Shop implements ShopCommand
     public function restore(ShopIdValue $shopId): bool
     {
         $shop = $this->getShop($shopId, true);
+        if ($shop === null) {
+            return false;
+        }
+
         $shop->charges()->restore();
 
         return $shop->restore();

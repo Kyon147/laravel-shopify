@@ -3,6 +3,7 @@
 namespace Osiset\ShopifyApp\Http\Middleware;
 
 use Closure;
+use Gnikyt\BasicShopifyAPI\ResponseAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Cache, Log, Redirect};
 use Osiset\ShopifyApp\Contracts\ShopModel;
@@ -31,7 +32,7 @@ class VerifyScopes
 
             $hasMissingScopes = filled(
                 array_diff(
-                    explode(',', config('shopify-app.api_scopes')),
+                    explode(',', Util::getShopifyConfig('api_scopes', $shop)),
                     $response['result']
                 )
             );
@@ -53,11 +54,8 @@ class VerifyScopes
     /**
      * Fetches the current Shopify app access scopes.
      *
-     * Successful Shopify API responses are cached to avoid unnecessary
-     * requests on every middleware execution. Failed API responses are
-     * intentionally not cached because Shopify errors may be temporary.
-     * Caching an error response would cause subsequent requests to keep
-     * failing until the cache expires instead of retrying the Shopify API.
+     * Only successful responses are cached. Shopify errors can be temporary (rate limits,
+     * outages), so an error is never cached and the next request asks Shopify again.
      *
      * @return array{hasErrors: bool, result: string[]}
      */
@@ -65,10 +63,11 @@ class VerifyScopes
     {
         $cacheKey = $this->cacheKey($shop->getDomain()->toNative());
 
-        /** @var array{errors: bool, status: int, body: \Gnikyt\BasicShopifyAPI\ResponseAccess}|null $response */
+        /** @var array{errors: mixed, status: ?int, body: mixed}|null $response */
         $response = Cache::get($cacheKey);
 
-        if ($response === null) {
+        // Older versions cached every response, so a cached error is fetched again too
+        if ($response === null || $this->responseHasErrors($response)) {
             $response = $shop->api()->graph('{
                 currentAppInstallation {
                     accessScopes {
@@ -77,60 +76,61 @@ class VerifyScopes
                 }
             }');
 
-            $hasErrors = $response['errors']
-                || filled(
-                    data_get(
-                        $response['body']->toArray(),
-                        'data.currentAppInstallation.userErrors'
-                    )
-                );
+            if ($this->responseHasErrors($response)) {
+                Cache::forget($cacheKey);
 
-            if (! $hasErrors) {
-                Cache::put(
-                    $cacheKey,
-                    $response,
-                    now()->addDay()
-                );
+                Log::error('Fetch current app installation access scopes error: '.json_encode($this->responseErrors($response)));
+
+                return [
+                    'hasErrors' => true,
+                    'result' => [],
+                ];
             }
+
+            Cache::put($cacheKey, $response, now()->addDay());
         }
-
-        if (
-            ! $response['errors']
-            && blank(
-                data_get(
-                    $response['body']->toArray(),
-                    'data.currentAppInstallation.userErrors'
-                )
-            )
-        ) {
-            return [
-                'hasErrors' => false,
-                'result' => array_column(
-                    data_get(
-                        $response['body'],
-                        'data.currentAppInstallation.accessScopes'
-                    )->toArray(),
-                    'handle'
-                ),
-            ];
-        }
-
-        // Also removes an error response cached by an older package version.
-        Cache::forget($cacheKey);
-
-        Log::error(
-            'Fetch current app installation access scopes error: '
-            .json_encode(
-                data_get(
-                    $response['body']->toArray(),
-                    'data.currentAppInstallation.userErrors'
-                )
-            )
-        );
 
         return [
-            'hasErrors' => true,
-            'result' => [],
+            'hasErrors' => false,
+            'result' => array_column(
+                data_get($response['body'], 'data.currentAppInstallation.accessScopes')->toArray(),
+                'handle'
+            ),
+        ];
+    }
+
+    /**
+     * Did the access scopes request fail?
+     *
+     * Covers a failed HTTP request (no body), GraphQL errors in `errors`, and `userErrors`.
+     *
+     * @param array{errors: mixed, status: ?int, body: mixed} $response
+     */
+    private function responseHasErrors(array $response): bool
+    {
+        return (bool) $response['errors']
+            || ! $response['body'] instanceof ResponseAccess
+            || filled(data_get($response['body']->toArray(), 'data.currentAppInstallation.userErrors'))
+            || ! data_get($response['body'], 'data.currentAppInstallation.accessScopes') instanceof ResponseAccess;
+    }
+
+    /**
+     * The errors from a failed access scopes request, for logging.
+     *
+     * @param array{errors: mixed, status: ?int, body: mixed} $response
+     */
+    private function responseErrors(array $response): array
+    {
+        $body = $response['body'];
+
+        return [
+            'status' => $response['status'] ?? null,
+            'errors' => $response['errors'] === true ? null : $response['errors'],
+            'userErrors' => $body instanceof ResponseAccess
+                ? data_get($body->toArray(), 'data.currentAppInstallation.userErrors')
+                : null,
+            // A failed HTTP request has the error body (or nothing) here instead of a response
+            'body' => $body instanceof ResponseAccess ? null : $body,
         ];
     }
 

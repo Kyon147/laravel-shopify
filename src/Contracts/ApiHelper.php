@@ -120,17 +120,6 @@ interface ApiHelper
     public function getScriptTags(array $params = []): ResponseAccess;
 
     /**
-     * Create a script tag for the shop.
-     *
-     * @param array $payload The data for the script tag creation.
-     *
-     * @throws RequestException
-     *
-     * @return ResponseAccess
-     */
-    public function createScriptTag(array $payload): ResponseAccess;
-
-    /**
      * Delete a script.
      *
      * @param int $scriptTagId The script tag ID to delete.
@@ -198,6 +187,8 @@ interface ApiHelper
      *
      * @param array $payload The data for the webhook creation.
      *
+     * @throws \Osiset\ShopifyApp\Exceptions\ApiException When Shopify refuses the mutation (userErrors).
+     *
      * @return ResponseAccess
      */
     public function createWebhook(array $payload): ResponseAccess;
@@ -206,6 +197,8 @@ interface ApiHelper
      * Delete a webhook.
      *
      * @param string $webhookId The webhook ID to delete.
+     *
+     * @throws \Osiset\ShopifyApp\Exceptions\ApiException When Shopify refuses the mutation (userErrors).
      *
      * @return ResponseAccess
      */
