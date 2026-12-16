@@ -182,7 +182,7 @@ class VerifyScopesTest extends TestCase
             $ls = $this->app['config']->get('shopify-app.api_limit_store');
             $sd = $this->app['config']->get('shopify-app.api_deferrer');
 
-            return new class($opts, new $ts(), new $ls(), new $sd()) extends ApiStub {
+            return new class ($opts, new $ts(), new $ls(), new $sd()) extends ApiStub {
                 public function graph(string $query, array $variables = [], bool $sync = true): array
                 {
                     return [
