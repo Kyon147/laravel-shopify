@@ -346,6 +346,67 @@ class VerifyShopifyTest extends TestCase
         $this->assertFalse($result[0]);
     }
 
+    public function testExtensionTokenIsRejectedAjax(): void
+    {
+        $this->expectException(HttpException::class);
+        $this->expectExceptionMessage(SessionToken::EXCEPTION_INVALID);
+        $this->expectExceptionCode(Response::HTTP_BAD_REQUEST);
+
+        // An installed shop, and a validly signed checkout / customer account extension token for it
+        factory($this->model)->create(['name' => 'shop-name.myshopify.com']);
+
+        $currentRequest = Request::instance();
+        $newRequest = $currentRequest->duplicate(
+            // Query Params
+            [],
+            // Request Params
+            null,
+            // Attributes
+            null,
+            // Cookies
+            null,
+            // Files
+            null,
+            // Server vars
+            [
+                'HTTP_Authorization' => "Bearer {$this->buildExtensionToken()}",
+                'HTTP_X-Requested-With' => 'XMLHttpRequest',
+            ]
+        );
+
+        try {
+            $this->runMiddleware(VerifyShopify::class, $newRequest);
+        } finally {
+            $this->assertTrue($this->app['auth']->guest());
+        }
+    }
+
+    public function testExtensionTokenIsRejectedFromBrowser(): void
+    {
+        factory($this->model)->create(['name' => 'shop-name.myshopify.com']);
+
+        $currentRequest = Request::instance();
+        $newRequest = $currentRequest->duplicate(
+            // Query Params
+            ['token' => $this->buildExtensionToken()],
+            // Request Params
+            null,
+            // Attributes
+            null,
+            // Cookies
+            null,
+            // Files
+            null,
+            // Server vars
+            []
+        );
+
+        // Treated like any other invalid token: redirected to get a new one, never logged in
+        $result = $this->runMiddleware(VerifyShopify::class, $newRequest);
+        $this->assertFalse($result[0]);
+        $this->assertTrue($this->app['auth']->guest());
+    }
+
     public function testTokenProcessingAndMissMatchingShops(): void
     {
         // Create a shop that matches the token from buildToken
