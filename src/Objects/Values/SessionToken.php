@@ -312,6 +312,27 @@ final class SessionToken implements SessionTokenValue
     }
 
     /**
+     * Is this an embedded admin session token, issued to a merchant's staff member?
+     *
+     * @return bool
+     */
+    public function isFromAdmin(): bool
+    {
+        return $this->tokenSource === SessionTokenSource::APP;
+    }
+
+    /**
+     * Is this a checkout or customer account UI extension session token, issued to a buyer?
+     * These must never be treated as a merchant session.
+     *
+     * @return bool
+     */
+    public function isFromExtension(): bool
+    {
+        return $this->tokenSource === SessionTokenSource::CHECKOUT_EXTENSION;
+    }
+
+    /**
      * Get the extended expiration time with leeway of the token.
      *
      * @return Carbon
