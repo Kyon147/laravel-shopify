@@ -24,11 +24,12 @@ class OfflineAccessTokenRefresher
     protected const HTTP_UNAUTHORIZED = 401;
 
     /**
-     * The error Shopify returns for a refresh token that is expired, revoked, replaced or unknown.
+     * The errors Shopify gives, with a 401, for a refresh token that is expired, revoked, replaced
+     * or unknown. Its docs say `invalid_request`; a live request returned `invalid_grant`.
      *
-     * @link https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens/offline-access-tokens
+     * @link https://shopify.dev/docs/apps/build/authentication-authorization/implement-token-exchange
      */
-    protected const REJECTED_REFRESH_TOKEN_ERROR = 'invalid_request';
+    protected const REJECTED_REFRESH_TOKEN_ERRORS = ['invalid_grant', 'invalid_request'];
 
     public function __construct(
         protected IApiHelper $apiHelper,
@@ -249,7 +250,7 @@ class OfflineAccessTokenRefresher
     protected function refreshTokenWasRejected(ApiException $e): bool
     {
         return $e->getCode() === self::HTTP_UNAUTHORIZED
-            && $e->getMessage() === self::REJECTED_REFRESH_TOKEN_ERROR;
+            && in_array($e->getMessage(), self::REJECTED_REFRESH_TOKEN_ERRORS, true);
     }
 
     protected function applicationOnlySynchronizer(): ApplicationOnlyOfflineAccessSynchronizer

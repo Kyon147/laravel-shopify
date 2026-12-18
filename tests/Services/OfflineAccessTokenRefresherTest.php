@@ -217,6 +217,26 @@ class OfflineAccessTokenRefresherTest extends TestCase
         );
     }
 
+    public function testTheDocumentedRejectionIsHandledLikeTheObservedOne(): void
+    {
+        $this->app['config']->set('shopify-app.expiring_offline_tokens', true);
+
+        $shop = $this->shopWithExpiredAccessToken();
+
+        // Shopify's docs give `invalid_request` for this 401; a live request returned `invalid_grant`.
+        $this->setApiStub();
+        ApiStub::stubResponses(['oauth_offline_refresh_rejected_as_documented']);
+
+        try {
+            app(OfflineAccessTokenRefresher::class)->refreshIfNeeded($shop);
+            $this->fail('A rejected refresh token must not pass silently.');
+        } catch (OAuthTokenRefreshException $e) {
+            $this->assertSame(401, $e->getCode());
+        }
+
+        $this->assertNull($shop->refresh()->shopify_offline_refresh_token);
+    }
+
     public function testRejectedRefreshTokenIsNotPresentedAgain(): void
     {
         $this->app['config']->set('shopify-app.expiring_offline_tokens', true);
