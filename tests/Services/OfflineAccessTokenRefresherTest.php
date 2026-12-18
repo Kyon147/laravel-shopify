@@ -311,6 +311,31 @@ class OfflineAccessTokenRefresherTest extends TestCase
         $this->assertSame('shprt_old', Crypt::decryptString($shop->shopify_offline_refresh_token));
     }
 
+    public function testAnUnrelatedUnauthorizedResponseKeepsTheRefreshToken(): void
+    {
+        $this->app['config']->set('shopify-app.expiring_offline_tokens', true);
+
+        $shop = $this->shopWithExpiredAccessToken();
+        $before = $shop->only(['shopify_offline_refresh_token', 'shopify_offline_refresh_token_expires_at']);
+
+        // A 401 alone is not enough: the error has to be one Shopify uses for a dead refresh token.
+        $this->setApiStub();
+        ApiStub::stubResponses(['oauth_offline_refresh_other_unauthorized']);
+
+        try {
+            app(OfflineAccessTokenRefresher::class)->refreshIfNeeded($shop);
+            $this->fail('A failed refresh must not pass silently.');
+        } catch (ApiException $e) {
+            $this->assertSame(401, $e->getCode());
+            $this->assertSame('unauthorized_client', $e->getMessage());
+        }
+
+        $this->assertEquals(
+            $before,
+            $shop->refresh()->only(['shopify_offline_refresh_token', 'shopify_offline_refresh_token_expires_at'])
+        );
+    }
+
     public function testRejectedClientSecretKeepsTheRefreshToken(): void
     {
         $this->app['config']->set('shopify-app.expiring_offline_tokens', true);
