@@ -7,6 +7,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Mockery;
 use Osiset\ShopifyApp\Contracts\ApiHelper as IApiHelper;
 use Osiset\ShopifyApp\Contracts\Commands\Shop as IShopCommand;
@@ -194,6 +195,7 @@ class OfflineAccessTokenRefresherTest extends TestCase
 
         $this->setApiStub();
         ApiStub::stubResponses(['oauth_offline_refresh_rejected']);
+        $log = Log::spy();
 
         try {
             app(OfflineAccessTokenRefresher::class)->refreshIfNeeded($shop);
@@ -208,6 +210,11 @@ class OfflineAccessTokenRefresherTest extends TestCase
         $this->assertNull($shop->shopify_offline_refresh_token_expires_at);
         $this->assertSame('shpat_old', $shop->getAccessToken()->toNative());
         $this->assertTrue($shop->hasCorruptExpiringTokenState());
+
+        // Every clear is logged, so a run of them (a configuration mistake, say) is visible.
+        $log->shouldHaveReceived('warning')->once()->withArgs(
+            fn (string $message, array $context) => $context === ['shop' => $shop->getDomain()->toNative()]
+        );
     }
 
     public function testRejectedRefreshTokenIsNotPresentedAgain(): void

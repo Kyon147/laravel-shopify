@@ -6,6 +6,7 @@ use Gnikyt\BasicShopifyAPI\Session;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Log;
 use Osiset\ShopifyApp\Contracts\ApiHelper as IApiHelper;
 use Osiset\ShopifyApp\Contracts\Commands\Shop as IShopCommand;
 use Osiset\ShopifyApp\Contracts\ShopModel;
@@ -119,6 +120,10 @@ class OfflineAccessTokenRefresher
                 if ($cleared === 0) {
                     return;
                 }
+
+                Log::warning('Shopify rejected an offline refresh token; the shop must re-authenticate.', [
+                    'shop' => $shop->getDomain()->toNative(),
+                ]);
 
                 throw new OAuthTokenRefreshException(
                     'Shopify rejected the offline refresh token; the shop must re-authenticate.',
