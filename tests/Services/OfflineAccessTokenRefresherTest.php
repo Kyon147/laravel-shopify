@@ -291,20 +291,23 @@ class OfflineAccessTokenRefresherTest extends TestCase
         $this->assertSame('shprt_old', Crypt::decryptString($shop->shopify_offline_refresh_token));
     }
 
-    public function testRejectedClientCredentialsKeepTheRefreshToken(): void
+    public function testRejectedClientSecretKeepsTheRefreshToken(): void
     {
         $this->app['config']->set('shopify-app.expiring_offline_tokens', true);
 
         $shop = $this->shopWithExpiredAccessToken();
 
+        // As observed from Shopify: a wrong client secret is also `invalid_request`
+        // ("Missing or invalid client secret"), but with a 400. Only the status tells them apart.
         $this->setApiStub();
-        ApiStub::stubResponses(['oauth_offline_refresh_invalid_client']);
+        ApiStub::stubResponses(['oauth_offline_refresh_invalid_client_secret']);
 
         try {
             app(OfflineAccessTokenRefresher::class)->refreshIfNeeded($shop);
             $this->fail('A failed refresh must not pass silently.');
         } catch (ApiException $e) {
-            $this->assertSame(401, $e->getCode());
+            $this->assertSame(400, $e->getCode());
+            $this->assertSame('invalid_request', $e->getMessage());
         }
 
         $shop->refresh();

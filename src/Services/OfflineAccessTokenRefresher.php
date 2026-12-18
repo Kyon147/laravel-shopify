@@ -242,8 +242,9 @@ class OfflineAccessTokenRefresher
     /**
      * Whether Shopify refused the refresh token for good, as opposed to a failure worth retrying.
      *
-     * Other 401s (rejected client credentials, for one) are left alone: clearing the token on
-     * those would force every shop to re-authenticate over a configuration mistake.
+     * The status matters as much as the error: Shopify answers a wrong client secret with
+     * `invalid_request` too, as a 400. Clearing the token on that would force every shop to
+     * re-authenticate over a configuration mistake.
      */
     protected function refreshTokenWasRejected(ApiException $e): bool
     {
