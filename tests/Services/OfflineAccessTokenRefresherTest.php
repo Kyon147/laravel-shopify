@@ -8,6 +8,8 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Mockery;
+use Osiset\ShopifyApp\Contracts\ApiHelper as IApiHelper;
+use Osiset\ShopifyApp\Contracts\Commands\Shop as IShopCommand;
 use Osiset\ShopifyApp\Exceptions\ApiException;
 use Osiset\ShopifyApp\Exceptions\OAuthTokenRefreshException;
 use Osiset\ShopifyApp\Services\OfflineAccessTokenRefresher;
@@ -228,6 +230,37 @@ class OfflineAccessTokenRefresherTest extends TestCase
         $shop->apiHelper();
 
         $this->assertSame(['oauth_offline_refresh'], ApiStub::$stubFiles);
+    }
+
+    public function testRejectionOfAnOldTokenKeepsAPairStoredInTheMeantime(): void
+    {
+        $this->app['config']->set('shopify-app.expiring_offline_tokens', true);
+
+        $shop = $this->shopWithExpiredAccessToken();
+        $replacement = Crypt::encryptString('shprt_from_oauth');
+
+        // An OAuth callback stores a new pair while the refresh request is in flight.
+        $apiHelper = Mockery::mock(IApiHelper::class);
+        $apiHelper->shouldReceive('make')->andReturnSelf();
+        $apiHelper->shouldReceive('refreshOfflineAccessToken')
+            ->once()
+            ->with('shprt_old')
+            ->andReturnUsing(function () use ($shop, $replacement) {
+                DB::table('users')->where('id', $shop->id)->update([
+                    'password' => 'shpat_from_oauth',
+                    'shopify_offline_refresh_token' => $replacement,
+                    'shopify_offline_access_token_expires_at' => Carbon::now()->addHour()->format('Y-m-d H:i:s'),
+                    'shopify_offline_refresh_token_expires_at' => Carbon::now()->addDays(90)->format('Y-m-d H:i:s'),
+                ]);
+
+                throw new ApiException('invalid_request', 401);
+            });
+
+        (new OfflineAccessTokenRefresher($apiHelper, app(IShopCommand::class)))->refreshIfNeeded($shop);
+
+        $this->assertSame('shpat_from_oauth', $shop->getAccessToken()->toNative());
+        $this->assertSame($replacement, $shop->shopify_offline_refresh_token);
+        $this->assertSame($replacement, DB::table('users')->where('id', $shop->id)->value('shopify_offline_refresh_token'));
     }
 
     public function testTransientRefreshFailureKeepsTheRefreshToken(): void

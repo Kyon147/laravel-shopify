@@ -104,9 +104,21 @@ class OfflineAccessTokenRefresher
 
                 // Shopify never accepts this token again. Drop it so the shop is treated as needing
                 // re-authentication (see hasCorruptExpiringTokenState) instead of failing every call.
-                $shop->shopify_offline_refresh_token = null;
-                $shop->shopify_offline_refresh_token_expires_at = null;
-                $shop->save();
+                // Only the token that was rejected is dropped: an OAuth callback does not take this
+                // lock, so a new pair may have been stored while the request was in flight.
+                $cleared = $shop->newQueryWithoutScopes()
+                    ->whereKey($shop->getKey())
+                    ->where('shopify_offline_refresh_token', $encrypted)
+                    ->update([
+                        'shopify_offline_refresh_token' => null,
+                        'shopify_offline_refresh_token_expires_at' => null,
+                    ]);
+
+                $shop->refresh();
+
+                if ($cleared === 0) {
+                    return;
+                }
 
                 throw new OAuthTokenRefreshException(
                     'Shopify rejected the offline refresh token; the shop must re-authenticate.',

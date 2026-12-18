@@ -23,6 +23,7 @@ use Osiset\ShopifyApp\Objects\Transfers\UsageChargeDetails as UsageChargeDetails
 use Osiset\ShopifyApp\Objects\Values\ChargeReference;
 use Osiset\ShopifyApp\Objects\Values\NullableShopDomain;
 use Osiset\ShopifyApp\Util;
+use SensitiveParameter;
 
 /**
  * Basic helper class for API calls to Shopify.
@@ -195,7 +196,7 @@ class ApiHelper implements IApiHelper
     /**
      * {@inheritdoc}
      */
-    public function performOfflineTokenExchange(string $token): ResponseAccess
+    public function performOfflineTokenExchange(#[SensitiveParameter] string $token): ResponseAccess
     {
         $shop = $this->getShopDomain($this->api->getSession())->toNative();
         $data = [
@@ -240,7 +241,7 @@ class ApiHelper implements IApiHelper
     /**
      * {@inheritdoc}
      */
-    public function refreshOfflineAccessToken(string $refreshToken): ResponseAccess
+    public function refreshOfflineAccessToken(#[SensitiveParameter] string $refreshToken): ResponseAccess
     {
         return $this->oauthAccessTokenPost([
             'client_id' => $this->api->getOptions()->getApiKey(),
@@ -255,7 +256,7 @@ class ApiHelper implements IApiHelper
      */
     public function exchangeNonExpiringOfflineTokenForExpiring(
         string $shopDomain,
-        string $nonExpiringOfflineAccessToken
+        #[SensitiveParameter] string $nonExpiringOfflineAccessToken
     ): ResponseAccess {
         $this->make(new Session($shopDomain, $nonExpiringOfflineAccessToken));
 
@@ -277,7 +278,7 @@ class ApiHelper implements IApiHelper
      *
      * @return ResponseAccess
      */
-    protected function oauthAccessTokenPost(array $json): ResponseAccess
+    protected function oauthAccessTokenPost(#[SensitiveParameter] array $json): ResponseAccess
     {
         $response = $this->api->request(
             'POST',
