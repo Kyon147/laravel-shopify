@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Crypt;
 use Osiset\ShopifyApp\Contracts\ApiHelper as IApiHelper;
 use Osiset\ShopifyApp\Contracts\Commands\Shop as IShopCommand;
 use Osiset\ShopifyApp\Contracts\ShopModel;
+use Osiset\ShopifyApp\Exceptions\ApiException;
 use Osiset\ShopifyApp\Exceptions\OAuthTokenRefreshException;
 use Osiset\ShopifyApp\Objects\Values\AccessToken;
 use Osiset\ShopifyApp\Support\ApplicationOnlyOfflineAccess;
@@ -19,6 +20,15 @@ use Osiset\ShopifyApp\Util;
  */
 class OfflineAccessTokenRefresher
 {
+    protected const HTTP_UNAUTHORIZED = 401;
+
+    /**
+     * The error Shopify returns for a refresh token that is expired, revoked, replaced or unknown.
+     *
+     * @link https://shopify.dev/docs/apps/build/authentication-authorization/access-tokens/offline-access-tokens
+     */
+    protected const REJECTED_REFRESH_TOKEN_ERROR = 'invalid_request';
+
     public function __construct(
         protected IApiHelper $apiHelper,
         protected IShopCommand $shopCommand,
@@ -85,7 +95,25 @@ class OfflineAccessTokenRefresher
                 $shop->getAccessToken()->toNative()
             );
 
-            $data = $this->apiHelper->make($session)->refreshOfflineAccessToken($refreshPlain);
+            try {
+                $data = $this->apiHelper->make($session)->refreshOfflineAccessToken($refreshPlain);
+            } catch (ApiException $e) {
+                if (! $this->refreshTokenWasRejected($e)) {
+                    throw $e;
+                }
+
+                // Shopify never accepts this token again. Drop it so the shop is treated as needing
+                // re-authentication (see hasCorruptExpiringTokenState) instead of failing every call.
+                $shop->shopify_offline_refresh_token = null;
+                $shop->shopify_offline_refresh_token_expires_at = null;
+                $shop->save();
+
+                throw new OAuthTokenRefreshException(
+                    'Shopify rejected the offline refresh token; the shop must re-authenticate.',
+                    self::HTTP_UNAUTHORIZED,
+                    $e
+                );
+            }
 
             $expiresIn = (int) ($data['expires_in'] ?? 0);
             $refreshExpiresIn = (int) ($data['refresh_token_expires_in'] ?? 0);
@@ -192,6 +220,18 @@ class OfflineAccessTokenRefresher
     {
         return $this->offlineAccessTokenNeedsRefresh($shop)
             || $this->offlineRefreshTokenNeedsRenewal($shop, $renewalDays);
+    }
+
+    /**
+     * Whether Shopify refused the refresh token for good, as opposed to a failure worth retrying.
+     *
+     * Other 401s (rejected client credentials, for one) are left alone: clearing the token on
+     * those would force every shop to re-authenticate over a configuration mistake.
+     */
+    protected function refreshTokenWasRejected(ApiException $e): bool
+    {
+        return $e->getCode() === self::HTTP_UNAUTHORIZED
+            && $e->getMessage() === self::REJECTED_REFRESH_TOKEN_ERROR;
     }
 
     protected function applicationOnlySynchronizer(): ApplicationOnlyOfflineAccessSynchronizer

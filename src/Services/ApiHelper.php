@@ -288,9 +288,10 @@ class ApiHelper implements IApiHelper
         );
 
         if (isset($response['errors']) && $response['errors'] === true) {
+            // The HTTP status is the code, so callers can tell a final refusal from a transient failure.
             throw new ApiException(
                 is_string($response['body']) ? $response['body'] : 'Unknown error',
-                0,
+                (int) ($response['status'] ?? 0),
                 $response['exception'] ?? null
             );
         }

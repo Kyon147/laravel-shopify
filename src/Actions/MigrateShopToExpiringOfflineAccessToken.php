@@ -26,6 +26,8 @@ class MigrateShopToExpiringOfflineAccessToken
 
     public const REASON_NO_OFFLINE_TOKEN = 'no_offline_access_token';
 
+    public const REASON_REAUTH_REQUIRED = 'reauthorization_required';
+
     public const REASON_SHOP_NOT_FOUND = 'shop_not_found';
 
     public function __construct(
@@ -60,6 +62,12 @@ class MigrateShopToExpiringOfflineAccessToken
 
         if (! $shop->hasOfflineAccess()) {
             return $this->result(skipped: true, reason: self::REASON_NO_OFFLINE_TOKEN, shopId: $shop->getId()->toNative());
+        }
+
+        // A token with an expiry is not a legacy one, so Shopify would refuse the exchange. The
+        // shop lost its refresh token and gets a new pair when the merchant next opens the app.
+        if (! empty($shop->shopify_offline_access_token_expires_at)) {
+            return $this->result(skipped: true, reason: self::REASON_REAUTH_REQUIRED, shopId: $shop->getId()->toNative());
         }
 
         $result = [
