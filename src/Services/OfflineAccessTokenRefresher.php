@@ -126,6 +126,12 @@ class OfflineAccessTokenRefresher
                     'shop' => $shop->getDomain()->toNative(),
                 ]);
 
+                // A refresh can start while the access token is still usable (inside the skew
+                // window, or to renew the refresh token). The caller carries on with it.
+                if (! $shop->hasCorruptExpiringTokenState()) {
+                    return;
+                }
+
                 throw new OAuthTokenRefreshException(
                     'Shopify rejected the offline refresh token; the shop must re-authenticate.',
                     self::HTTP_UNAUTHORIZED,

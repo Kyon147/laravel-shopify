@@ -237,6 +237,37 @@ class OfflineAccessTokenRefresherTest extends TestCase
         $this->assertNull($shop->refresh()->shopify_offline_refresh_token);
     }
 
+    public function testRejectionWhileTheAccessTokenIsStillValidDoesNotFailTheCall(): void
+    {
+        $this->app['config']->set('shopify-app.expiring_offline_tokens', true);
+        $this->app['config']->set('shopify-app.offline_refresh_token_renewal_days', 14);
+
+        // The refresh is for the refresh token's renewal window; the access token has an hour left.
+        $shop = factory($this->model)->create([
+            'password' => 'shpat_old',
+            'shopify_offline_refresh_token' => Crypt::encryptString('shprt_old'),
+            'shopify_offline_access_token_expires_at' => Carbon::now()->addHour(),
+            'shopify_offline_refresh_token_expires_at' => Carbon::now()->addDays(7),
+        ]);
+
+        $this->setApiStub();
+        ApiStub::stubResponses(['oauth_offline_refresh_rejected']);
+        $log = Log::spy();
+
+        app(OfflineAccessTokenRefresher::class)->refreshIfNeeded($shop);
+
+        $shop->refresh();
+
+        $this->assertNull($shop->shopify_offline_refresh_token);
+        $this->assertNull($shop->shopify_offline_refresh_token_expires_at);
+        $this->assertSame('shpat_old', $shop->getAccessToken()->toNative());
+        $this->assertFalse($shop->hasCorruptExpiringTokenState());
+
+        $log->shouldHaveReceived('warning')->once()->withArgs(
+            fn (string $message, array $context) => $context === ['shop' => $shop->getDomain()->toNative()]
+        );
+    }
+
     public function testRejectedRefreshTokenIsNotPresentedAgain(): void
     {
         $this->app['config']->set('shopify-app.expiring_offline_tokens', true);
