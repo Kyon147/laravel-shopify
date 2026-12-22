@@ -89,8 +89,10 @@ class AppUninstalledJob implements ShouldQueue
             $shopCommand->setAsFreemium($shopId);
         }
 
-        // Soft delete the shop.
-        $shopCommand->softDelete($shopId);
+        // Soft delete the shop. If it is already gone, a duplicate webhook got here first and dispatched the event.
+        if (!$shopCommand->softDelete($shopId)) {
+            return true;
+        }
 
         event(new AppUninstalledEvent($shop));
 
