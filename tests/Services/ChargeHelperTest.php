@@ -93,7 +93,7 @@ class ChargeHelperTest extends TestCase
     {
         // Seed
         $seed = $this->seedData([
-            'status' => ChargeStatus::CANCELLED()->toNative(),
+            'status' => ChargeStatus::Cancelled->value,
             'trial_days' => 7,
             'trial_ends_on' => '2020-01-10',
             'cancelled_on' => '2020-01-05',
@@ -111,7 +111,7 @@ class ChargeHelperTest extends TestCase
     public function testTrialCancelledOnTheDayOfInstallUsesADay(): void
     {
         $seed = $this->seedData([
-            'status' => ChargeStatus::CANCELLED()->toNative(),
+            'status' => ChargeStatus::Cancelled->value,
             'trial_days' => 3,
             'activated_on' => '2024-06-12',
             'trial_ends_on' => '2024-06-15',
@@ -131,7 +131,7 @@ class ChargeHelperTest extends TestCase
         while ($trialDays > 0 && count($seen) < 10) {
             $seed = $this->seedData([
                 'charge_id' => 20000 + count($seen),
-                'status' => ChargeStatus::CANCELLED()->toNative(),
+                'status' => ChargeStatus::Cancelled->value,
                 'trial_days' => $trialDays,
                 'activated_on' => $day->format('Y-m-d'),
                 'trial_ends_on' => $day->copy()->addDays($trialDays)->format('Y-m-d'),
@@ -150,7 +150,7 @@ class ChargeHelperTest extends TestCase
     public function testTrialCancelledOnTheLastDayLeavesNothing(): void
     {
         $seed = $this->seedData([
-            'status' => ChargeStatus::CANCELLED()->toNative(),
+            'status' => ChargeStatus::Cancelled->value,
             'trial_days' => 7,
             'trial_ends_on' => '2020-01-10',
             'cancelled_on' => '2020-01-09',

@@ -266,7 +266,7 @@ class Util
             self::getShopifyConfig('frontend_type') ?? 'MPA'
         );
 
-        return !$frontendType->isSame(FrontendType::fromNative('SPA'));
+        return $frontendType !== FrontendType::Spa;
     }
 
     public static function hasAppLegacySupport(string $feature): bool

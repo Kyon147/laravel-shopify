@@ -268,7 +268,7 @@ class InstallShopTest extends TestCase
     public function testWithCodeChecksAndStoresThemeSupportByDefault(): void
     {
         $shop = factory($this->model)->create(['theme_support_level' => null]);
-        $this->expectThemeSupportCheck(1, ThemeSupportLevel::FULL);
+        $this->expectThemeSupportCheck(1, ThemeSupportLevel::Full);
 
         $this->setApiStub();
         ApiStub::stubResponses(['access_token']);
@@ -278,8 +278,8 @@ class InstallShopTest extends TestCase
         $shop->refresh();
 
         $this->assertTrue($result['completed']);
-        $this->assertSame(ThemeSupportLevel::FULL, $result['theme_support_level']);
-        $this->assertSame(ThemeSupportLevel::FULL, $shop->theme_support_level);
+        $this->assertSame(ThemeSupportLevel::Full->value, $result['theme_support_level']);
+        $this->assertSame(ThemeSupportLevel::Full->value, $shop->theme_support_level);
     }
 
     public function testWithCodeChecksThemeSupportWhenPublishedConfigLacksTheOption(): void
@@ -289,7 +289,7 @@ class InstallShopTest extends TestCase
         $this->app['config']->set('shopify-app.theme_support', $themeSupport);
 
         $shop = factory($this->model)->create(['theme_support_level' => null]);
-        $this->expectThemeSupportCheck(1, ThemeSupportLevel::PARTIAL);
+        $this->expectThemeSupportCheck(1, ThemeSupportLevel::Partial);
 
         $this->setApiStub();
         ApiStub::stubResponses(['access_token']);
@@ -299,14 +299,14 @@ class InstallShopTest extends TestCase
         $shop->refresh();
 
         $this->assertTrue($result['completed']);
-        $this->assertSame(ThemeSupportLevel::PARTIAL, $shop->theme_support_level);
+        $this->assertSame(ThemeSupportLevel::Partial->value, $shop->theme_support_level);
     }
 
     public function testWithCodeSkipsThemeSupportCheckWhenDisabled(): void
     {
         $this->app['config']->set('shopify-app.theme_support.enabled', false);
 
-        $shop = factory($this->model)->create(['theme_support_level' => ThemeSupportLevel::UNSUPPORTED]);
+        $shop = factory($this->model)->create(['theme_support_level' => ThemeSupportLevel::Unsupported->value]);
         $currentToken = $shop->getAccessToken();
         $this->expectThemeSupportCheck(0);
 
@@ -320,7 +320,7 @@ class InstallShopTest extends TestCase
         $this->assertTrue($result['completed']);
         $this->assertNull($result['theme_support_level']);
         $this->assertNotSame($currentToken->toNative(), $shop->getAccessToken()->toNative());
-        $this->assertSame(ThemeSupportLevel::UNSUPPORTED, $shop->theme_support_level);
+        $this->assertSame(ThemeSupportLevel::Unsupported->value, $shop->theme_support_level);
     }
 
     public function testManagedAppInstallSkipsThemeSupportCheckWhenDisabled(): void
@@ -349,15 +349,15 @@ class InstallShopTest extends TestCase
     /**
      * Replace the theme support check with a mock and rebuild the action with it.
      *
-     * @param int      $times
-     * @param int|null $level
+     * @param int                    $times
+     * @param ThemeSupportLevel|null $level
      *
      * @return void
      */
-    protected function expectThemeSupportCheck(int $times, ?int $level = null): void
+    protected function expectThemeSupportCheck(int $times, ?ThemeSupportLevel $level = null): void
     {
         $verifyThemeSupport = Mockery::mock(VerifyThemeSupport::class);
-        $verifyThemeSupport->shouldReceive('__invoke')->times($times)->andReturn($level ?? ThemeSupportLevel::FULL);
+        $verifyThemeSupport->shouldReceive('__invoke')->times($times)->andReturn($level ?? ThemeSupportLevel::Full);
 
         $this->app->instance(VerifyThemeSupport::class, $verifyThemeSupport);
         $this->action = $this->app->make(InstallShop::class);
