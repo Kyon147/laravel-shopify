@@ -56,11 +56,18 @@ class RefreshExpiringOfflineTokensCommand extends Command
             $query->where('name', $shopDomain);
         }
 
+        $excluded = Util::getOfflineTokenExcludedShopDomains();
+        if ($excluded !== []) {
+            $query->whereNotIn('name', $excluded);
+        }
+
         if ($this->option('dry-run')) {
             $count = 0;
             $query->chunkById(100, function ($shops) use (&$count) {
                 foreach ($shops as $shop) {
-                    if (ApplicationOnlyOfflineAccess::shopEligibleForScheduledRefreshTokenRenewal($shop) === false) {
+                    if (Util::shopIsExcludedFromOfflineTokenLifecycle($shop)
+                        || ApplicationOnlyOfflineAccess::shopEligibleForScheduledRefreshTokenRenewal($shop) === false
+                    ) {
                         continue;
                     }
 
@@ -83,7 +90,9 @@ class RefreshExpiringOfflineTokensCommand extends Command
 
         $query->chunkById(100, function ($shops) use (&$dispatched, &$failed, $days) {
             foreach ($shops as $shop) {
-                if (ApplicationOnlyOfflineAccess::shopEligibleForScheduledRefreshTokenRenewal($shop) === false) {
+                if (Util::shopIsExcludedFromOfflineTokenLifecycle($shop)
+                    || ApplicationOnlyOfflineAccess::shopEligibleForScheduledRefreshTokenRenewal($shop) === false
+                ) {
                     continue;
                 }
 
