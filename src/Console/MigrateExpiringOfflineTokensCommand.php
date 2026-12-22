@@ -34,7 +34,9 @@ class MigrateExpiringOfflineTokensCommand extends Command
             ->where(function ($q) {
                 $q->whereNull('shopify_offline_refresh_token')
                     ->orWhere('shopify_offline_refresh_token', '');
-            });
+            })
+            // A token with an expiry is not a legacy one: that shop has to re-authenticate.
+            ->whereNull('shopify_offline_access_token_expires_at');
 
         if ($shopDomain) {
             $query->where('name', $shopDomain);

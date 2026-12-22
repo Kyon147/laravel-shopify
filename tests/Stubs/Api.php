@@ -42,7 +42,7 @@ class Api extends BasicShopifyAPI
             'errors' => $errors,
             'exception' => $exception,
             'body' => $body,
-            'status' => Response::HTTP_OK,
+            'status' => $response['stub_status'] ?? Response::HTTP_OK,
         ];
     }
 

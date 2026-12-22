@@ -56,6 +56,31 @@ class MigrateExpiringOfflineTokensCommandTest extends TestCase
         Queue::assertNothingPushed();
     }
 
+    public function testLeavesOutShopsThatNeedToReauthenticate(): void
+    {
+        Queue::fake();
+
+        $this->app['config']->set('shopify-app.expiring_offline_tokens', true);
+
+        // An expiring access token whose refresh token was rejected: not a legacy token.
+        factory($this->model)->create([
+            'password' => 'shpat_expired',
+            'shopify_offline_refresh_token' => null,
+            'shopify_offline_access_token_expires_at' => now()->subHour(),
+        ]);
+
+        $this
+            ->artisan('shopify-app:migrate-expiring-offline-tokens --dry-run')
+            ->expectsOutput('No shops need migration.')
+            ->assertExitCode(0);
+
+        $this
+            ->artisan('shopify-app:migrate-expiring-offline-tokens')
+            ->assertExitCode(0);
+
+        Queue::assertNothingPushed();
+    }
+
     public function testFailsWhenFeatureDisabled(): void
     {
         Queue::fake();

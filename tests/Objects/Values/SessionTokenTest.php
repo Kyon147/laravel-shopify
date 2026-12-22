@@ -49,6 +49,17 @@ class SessionTokenTest extends TestCase
 
         $this->assertSame('', $st->getIssuer());
         $this->assertSame('', $st->getSubject());
+
+        $this->assertTrue($st->isFromExtension());
+        $this->assertFalse($st->isFromAdmin());
+    }
+
+    public function testAdminTokenIsNotAnExtensionToken(): void
+    {
+        $st = SessionToken::fromNative($this->buildToken());
+
+        $this->assertTrue($st->isFromAdmin());
+        $this->assertFalse($st->isFromExtension());
     }
 
     public function testShouldProcessForValidToken(): void
@@ -157,5 +168,33 @@ class SessionTokenTest extends TestCase
 
         $token = $this->buildToken(['exp' => Carbon::now()->subDay()]);
         SessionToken::fromNative($token);
+    }
+
+    public function testShouldProcessForTokenSignedWithOldSecret(): void
+    {
+        $token = $this->buildToken();
+        $this->rotateApiSecret();
+
+        $st = SessionToken::fromNative($token);
+
+        $this->assertSame($this->tokenDefaults['dest'], $st->getDestination());
+    }
+
+    public function testShouldThrowExceptionForTokenSignedWithOldSecretWhenNotConfigured(): void
+    {
+        $this->expectException(AssertionFailedException::class);
+
+        $token = $this->buildToken();
+        $this->rotateApiSecret(false);
+        SessionToken::fromNative($token);
+    }
+
+    public function testShouldThrowExceptionForInvalidSignatureWithOldSecretConfigured(): void
+    {
+        $this->expectException(AssertionFailedException::class);
+
+        $token = $this->buildToken();
+        $this->rotateApiSecret();
+        SessionToken::fromNative(substr($token, 0, -4).'AAAA');
     }
 }

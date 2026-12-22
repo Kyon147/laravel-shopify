@@ -45,11 +45,7 @@ class InstallShop
             : AuthMode::OFFLINE();
 
         if (empty($code) && empty($idToken)) {
-            return [
-                'completed' => false,
-                'url' => $apiHelper->buildAuthUrl($grantMode, Util::getShopifyConfig('api_scopes', $shop)),
-                'shop_id' => $shop->getId(),
-            ];
+            return $this->authRedirect($shop, $apiHelper, $grantMode);
         }
 
         try {
@@ -63,13 +59,7 @@ class InstallShop
                 : $apiHelper->getAccessData($code, $grantMode);
             $this->persistShopifyOAuthTokens($shop, $data, $grantMode);
 
-            try {
-                $themeSupportLevel = call_user_func($this->verifyThemeSupport, $shop->getId());
-                $this->shopCommand->setThemeSupportLevel($shop->getId(), ThemeSupportLevel::fromNative($themeSupportLevel));
-            } catch (Exception $e) {
-                $themeSupportLevel = ThemeSupportLevelEnum::NONE;
-            }
-
+            $themeSupportLevel = $this->checkThemeSupport($shop);
 
             return [
                 'completed' => true,
@@ -78,6 +68,11 @@ class InstallShop
                 'theme_support_level' => $themeSupportLevel,
             ];
         } catch (Exception $e) {
+            if ($idToken !== null) {
+                // The token exchange failed, so send the merchant through OAuth instead.
+                return $this->authRedirect($shop, $apiHelper, $grantMode);
+            }
+
             return [
                 'completed' => false,
                 'url' => null,
@@ -85,6 +80,48 @@ class InstallShop
                 'theme_support_level' => null,
             ];
         }
+    }
+
+    /**
+     * Check the theme support level and store it on the shop, unless
+     * `theme_support.enabled` is false. A failed check is not stored.
+     *
+     * @param IShopModel $shop
+     *
+     * @return int|null
+     */
+    protected function checkThemeSupport(IShopModel $shop): ?int
+    {
+        if (Util::getShopifyConfig('theme_support.enabled', $shop) === false) {
+            return ThemeSupportLevelEnum::NONE;
+        }
+
+        try {
+            $themeSupportLevel = call_user_func($this->verifyThemeSupport, $shop->getId());
+            $this->shopCommand->setThemeSupportLevel($shop->getId(), ThemeSupportLevel::fromNative($themeSupportLevel));
+        } catch (Exception $e) {
+            return ThemeSupportLevelEnum::NONE;
+        }
+
+        return $themeSupportLevel;
+    }
+
+    /**
+     * The result that sends the merchant through the OAuth authorization redirect.
+     *
+     * @param IShopModel $shop
+     * @param IApiHelper $apiHelper
+     * @param AuthMode   $grantMode
+     *
+     * @return array
+     */
+    protected function authRedirect(IShopModel $shop, IApiHelper $apiHelper, AuthMode $grantMode): array
+    {
+        return [
+            'completed' => false,
+            'url' => $apiHelper->buildAuthUrl($grantMode, Util::getShopifyConfig('api_scopes', $shop)),
+            'shop_id' => $shop->getId(),
+        ];
     }
 
     /**

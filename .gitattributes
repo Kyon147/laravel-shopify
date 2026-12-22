@@ -15,3 +15,5 @@ FUNDING.md               export-ignore
 phpunit.xml.dist         export-ignore
 screenshot.png           export-ignore
 screenshot-billable.png  export-ignore
+/.idea                   export-ignore
+phpstan.neon             export-ignore

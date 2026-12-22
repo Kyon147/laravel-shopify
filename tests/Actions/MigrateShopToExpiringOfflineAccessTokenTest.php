@@ -2,7 +2,9 @@
 
 namespace Osiset\ShopifyApp\Test\Actions;
 
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Osiset\ShopifyApp\Actions\MigrateShopToExpiringOfflineAccessToken;
 use Osiset\ShopifyApp\Test\Stubs\Api as ApiStub;
 use Osiset\ShopifyApp\Test\TestCase;
@@ -62,6 +64,52 @@ class MigrateShopToExpiringOfflineAccessTokenTest extends TestCase
 
         $this->assertTrue($result['skipped']);
         $this->assertSame(MigrateShopToExpiringOfflineAccessToken::REASON_FEATURE_DISABLED, $result['reason']);
+    }
+
+    public function testSkipsWhenTheShopNeedsToReauthenticate(): void
+    {
+        $this->app['config']->set('shopify-app.expiring_offline_tokens', true);
+
+        $shop = factory($this->model)->create([
+            'password' => 'shpat_expired',
+            'shopify_offline_refresh_token' => null,
+            'shopify_offline_access_token_expires_at' => Carbon::now()->subHour(),
+        ]);
+
+        $this->setApiStub();
+        ApiStub::stubResponses(['oauth_offline_refresh']);
+
+        $result = app(MigrateShopToExpiringOfflineAccessToken::class)($shop);
+
+        $this->assertTrue($result['skipped']);
+        $this->assertSame(MigrateShopToExpiringOfflineAccessToken::REASON_REAUTH_REQUIRED, $result['reason']);
+        $this->assertSame(['oauth_offline_refresh'], ApiStub::$stubFiles);
+    }
+
+    public function testSkipsWhenAStaleModelHidesThatTheShopNeedsToReauthenticate(): void
+    {
+        $this->app['config']->set('shopify-app.expiring_offline_tokens', true);
+
+        // Loaded while the shop still looked like a legacy one.
+        $shop = factory($this->model)->create([
+            'password' => 'shpat_legacy',
+            'shopify_offline_refresh_token' => null,
+            'shopify_offline_access_token_expires_at' => null,
+        ]);
+
+        DB::table('users')->where('id', $shop->id)->update([
+            'password' => 'shpat_expired',
+            'shopify_offline_access_token_expires_at' => Carbon::now()->subHour()->format('Y-m-d H:i:s'),
+        ]);
+
+        $this->setApiStub();
+        ApiStub::stubResponses(['oauth_offline_refresh']);
+
+        $result = app(MigrateShopToExpiringOfflineAccessToken::class)($shop);
+
+        $this->assertTrue($result['skipped']);
+        $this->assertSame(MigrateShopToExpiringOfflineAccessToken::REASON_REAUTH_REQUIRED, $result['reason']);
+        $this->assertSame(['oauth_offline_refresh'], ApiStub::$stubFiles);
     }
 
     public function testSkipsWhenPasswordEmpty(): void

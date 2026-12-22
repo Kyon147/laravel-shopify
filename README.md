@@ -49,6 +49,18 @@ For more information, tutorials, etc., please view the project's [wiki](../../wi
 
 For full resources on this package, see the [wiki](../..//wiki).
 
+### Request authentication
+
+Routes protected by `verify.shopify` require a valid Shopify session token in both SPA and MPA applications. Send it in `Authorization: Bearer <token>` or the `token` input. A store name, installed-store record, or Laravel session cookie alone does not authenticate a protected action.
+
+The token determines the authenticated store. Any supplied `shop`, `shopDomain`, or `X-Shop-Domain` must identify that same store, including values in query parameters, form or JSON bodies, route parameters, and referer query parameters. Conflicting values return HTTP 403 before the controller runs. Controllers should use `$request->user()` to select their store; application-specific store IDs and resource IDs still need ownership checks.
+
+Browser GET requests without a token are redirected through the existing App Bridge token page. Billing callbacks follow this flow and retain their plan and charge parameters. POST and other non-safe requests must carry a token; they cannot use the token-page redirect to replay their bodies. Billing actions also require a valid authenticated store, even when used in custom routes.
+
+When upgrading, update SPA requests and billing forms that relied on a store name or cookie to include a session token. Only the configured authentication and token-bootstrap route names are exempt from session-token authentication.
+
+Billing callbacks also retrieve the charge using the authenticated store's credentials and verify Shopify's stored return URL against the intended store and plan before changing billing state. The charge ID, billing terms, and approval status must match; changing the callback plan or substituting another charge returns HTTP 403. Already active charges do not need a second activation call. Custom billing flows must create charges with the same return URL and terms as `ChargeHelper::details()`. Changes to the app URL, callback host value, or plan terms during approval can require restarting approval. This check adds a Shopify charge lookup, with no database migration or new dependency.
+
 ### Expiring offline access tokens
 
 [Shopify requires expiring offline access tokens](https://shopify.dev/changelog/expiring-offline-access-tokens-required-for-public-apps-april-1-2026) for **new public apps** created on or after April 1, 2026. This package supports them when enabled:
@@ -104,6 +116,28 @@ $shop->api()->graph('...');
 If your `User` model overrides `$casts`, merge `datetime` casts for the two `*_expires_at` columns (the `ShopModel` trait uses `mergeCasts` when `initializeShopModel` runs).
 
 Longer term, consider replacing or forking `gnikyt/basic-shopify-api` for REST/Graph traffic if you need an actively maintained HTTP client; expiring offline OAuth is already decoupled from that dependency.
+
+### Script tags
+
+As of October 1, 2026, Shopify no longer lets apps create or update script tags ([changelog](https://shopify.dev/changelog)). This package no longer installs script tags, and the `scripttags` config option (plus its `job_queues` / `job_connections` keys) has been removed. Use a [theme app extension](https://shopify.dev/docs/apps/build/online-store/theme-app-extensions) instead.
+
+Existing script tags keep running. To remove the ones your app installed on a shop:
+
+```bash
+php artisan shopify-app:remove-script-tag example.myshopify.com            # remove all of the app's script tags
+php artisan shopify-app:remove-script-tag example.myshopify.com --id=123   # remove a single script tag
+php artisan shopify-app:remove-script-tag example.myshopify.com --dry-run  # list without deleting
+```
+
+### Theme support check
+
+On install, the package checks whether the shop's main theme supports theme app blocks and stores the result on the shop as `theme_support_level`. The check makes several REST calls to the theme and its assets. Nothing in the package uses the result now that script tags are gone, so if your app doesn't read `theme_support_level` either, turn the check off:
+
+```dotenv
+SHOPIFY_THEME_SUPPORT_CHECK=false
+```
+
+If you published `config/shopify-app.php` before this option existed, add `'enabled' => (bool) env('SHOPIFY_THEME_SUPPORT_CHECK', true),` to its `theme_support` array first. Without it the check stays on.
 
 ## Issue or request?
 

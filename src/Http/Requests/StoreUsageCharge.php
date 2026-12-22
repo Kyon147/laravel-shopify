@@ -35,26 +35,30 @@ class StoreUsageCharge extends FormRequest
         $validator->after(function (Validator $validator) {
             // Get the input values needed
             $data = [
-                'price' => $this->request->get('price'),
-                'description' => $this->request->get('description'),
-                'signature' => $this->request->get('signature'),
+                'price' => $this->input('price'),
+                'description' => $this->input('description'),
+                'signature' => $this->input('signature'),
             ];
-            if ($this->request->has('redirect')) {
-                $data['redirect'] = $this->request->get('redirect');
+            if ($this->has('redirect')) {
+                $data['redirect'] = $this->input('redirect');
             }
 
             $signature = Hmac::fromNative($data['signature']);
             unset($data['signature']);
 
             // Confirm the charge hasn't been tampered with
-            $signatureLocal = Util::createHmac(
-                [
-                    'data' => $data,
-                    'buildQuery' => true,
-                ],
-                Util::getShopifyConfig('api_secret')
-            );
-            if (! $signature->isSame($signatureLocal)) {
+            $valid = Util::verifyWithApiSecrets(function ($secret) use ($data, $signature) {
+                $signatureLocal = Util::createHmac(
+                    [
+                        'data' => $data,
+                        'buildQuery' => true,
+                    ],
+                    $secret
+                );
+
+                return $signature->isSame($signatureLocal);
+            });
+            if (! $valid) {
                 // Possible tampering
                 $validator->errors()->add('signature', 'Signature does not match.');
             }
