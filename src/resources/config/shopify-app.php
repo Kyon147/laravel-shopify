@@ -631,12 +631,22 @@ return [
     | Checking theme compatibility
     |--------------------------------------------------------------------------
     |
-    | It is necessary to check if your application is compatible with
-    | the theme app blocks.
+    | On install, the package checks whether the shop's main theme supports
+    | theme app blocks and stores the result on the shop
+    | (`theme_support_level`). The check makes several REST calls to the
+    | theme and its assets. The package no longer acts on the result now that
+    | script tags have been removed, so turn it off if your app does not read
+    | `theme_support_level` itself.
     |
     */
 
     'theme_support' => [
+        /*
+         * Whether to check theme support on install.
+         * If you published this config before this option existed, the check
+         * stays on until you add it.
+         */
+        'enabled' => (bool) env('SHOPIFY_THEME_SUPPORT_CHECK', true),
         /*
          * Specify the name of the template the app will integrate with
          */

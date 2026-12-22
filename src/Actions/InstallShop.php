@@ -59,13 +59,7 @@ class InstallShop
                 : $apiHelper->getAccessData($code, $grantMode);
             $this->persistShopifyOAuthTokens($shop, $data, $grantMode);
 
-            try {
-                $themeSupportLevel = call_user_func($this->verifyThemeSupport, $shop->getId());
-                $this->shopCommand->setThemeSupportLevel($shop->getId(), ThemeSupportLevel::fromNative($themeSupportLevel));
-            } catch (Exception $e) {
-                $themeSupportLevel = ThemeSupportLevelEnum::NONE;
-            }
-
+            $themeSupportLevel = $this->checkThemeSupport($shop);
 
             return [
                 'completed' => true,
@@ -86,6 +80,30 @@ class InstallShop
                 'theme_support_level' => null,
             ];
         }
+    }
+
+    /**
+     * Check the theme support level and store it on the shop, unless
+     * `theme_support.enabled` is false. A failed check is not stored.
+     *
+     * @param IShopModel $shop
+     *
+     * @return int|null
+     */
+    protected function checkThemeSupport(IShopModel $shop): ?int
+    {
+        if (Util::getShopifyConfig('theme_support.enabled', $shop) === false) {
+            return ThemeSupportLevelEnum::NONE;
+        }
+
+        try {
+            $themeSupportLevel = call_user_func($this->verifyThemeSupport, $shop->getId());
+            $this->shopCommand->setThemeSupportLevel($shop->getId(), ThemeSupportLevel::fromNative($themeSupportLevel));
+        } catch (Exception $e) {
+            return ThemeSupportLevelEnum::NONE;
+        }
+
+        return $themeSupportLevel;
     }
 
     /**
