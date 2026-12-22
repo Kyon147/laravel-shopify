@@ -121,6 +121,16 @@ php artisan shopify-app:remove-script-tag example.myshopify.com --id=123   # rem
 php artisan shopify-app:remove-script-tag example.myshopify.com --dry-run  # list without deleting
 ```
 
+### Theme support check
+
+On install, the package checks whether the shop's main theme supports theme app blocks and stores the result on the shop as `theme_support_level`. The check makes several REST calls to the theme and its assets. Nothing in the package uses the result now that script tags are gone, so if your app doesn't read `theme_support_level` either, turn the check off:
+
+```dotenv
+SHOPIFY_THEME_SUPPORT_CHECK=false
+```
+
+If you published `config/shopify-app.php` before this option existed, add `'enabled' => (bool) env('SHOPIFY_THEME_SUPPORT_CHECK', true),` to its `theme_support` array first. Without it the check stays on.
+
 ## Issue or request?
 
 If you have found a bug or would like to request a feature for discussion, please use the `ISSUE_TEMPLATE` in this repo when creating your issue. Any issue submitted without this template will be closed.
