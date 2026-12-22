@@ -310,6 +310,27 @@ final class SessionToken implements SessionTokenValue
     }
 
     /**
+     * Is this an embedded admin session token, issued to a merchant's staff member?
+     *
+     * @return bool
+     */
+    public function isFromAdmin(): bool
+    {
+        return $this->tokenSource === SessionTokenSource::App;
+    }
+
+    /**
+     * Is this a checkout or customer account UI extension session token, issued to a buyer?
+     * These must never be treated as a merchant session.
+     *
+     * @return bool
+     */
+    public function isFromExtension(): bool
+    {
+        return $this->tokenSource === SessionTokenSource::CheckoutExtension;
+    }
+
+    /**
      * Get the extended expiration time with leeway of the token.
      *
      * @return Carbon
@@ -354,11 +375,14 @@ final class SessionToken implements SessionTokenValue
         $tokenWithoutSignature = implode('.', $partsCopy);
 
         // Create a local HMAC
-        $secret = Util::getShopifyConfig('api_secret', $this->shopDomain);
-        $hmac = Util::createHmac(['data' => $tokenWithoutSignature, 'raw' => true], $secret);
-        $encodedHmac = Hmac::fromNative(Util::base64UrlEncode($hmac->toNative()));
+        $valid = Util::verifyWithApiSecrets(function ($secret) use ($tokenWithoutSignature, $signature) {
+            $hmac = Util::createHmac(['data' => $tokenWithoutSignature, 'raw' => true], $secret);
+            $encodedHmac = Hmac::fromNative(Util::base64UrlEncode($hmac->toNative()));
 
-        Assert::that($signature->isSame($encodedHmac))->true();
+            return $signature->isSame($encodedHmac);
+        }, $this->shopDomain);
+
+        Assert::that($valid)->true();
     }
 
     /**

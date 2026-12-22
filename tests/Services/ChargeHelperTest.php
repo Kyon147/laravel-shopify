@@ -3,7 +3,11 @@
 namespace Osiset\ShopifyApp\Test\Services;
 
 use Gnikyt\BasicShopifyAPI\ResponseAccess;
+use Illuminate\Foundation\Application;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Orchestra\Testbench\Attributes\DefineEnvironment;
 use Osiset\ShopifyApp\Objects\Enums\ChargeStatus;
 use Osiset\ShopifyApp\Objects\Transfers\PlanDetails;
 use Osiset\ShopifyApp\Services\ChargeHelper;
@@ -98,10 +102,62 @@ class ChargeHelperTest extends TestCase
         $this->chargeHelper->useCharge($seed['charge']->getReference());
 
         $this->assertFalse($this->chargeHelper->isActiveTrial());
-        $this->assertSame(5, $this->chargeHelper->remainingTrialDaysFromCancel());
+        $this->assertSame(4, $this->chargeHelper->remainingTrialDaysFromCancel());
         $this->assertNull($this->chargeHelper->pastDaysForPeriod());
         $this->assertTrue($this->chargeHelper->hasExpired());
         $this->assertSame(0, $this->chargeHelper->remainingDaysForPeriod());
+    }
+
+    public function testTrialCancelledOnTheDayOfInstallUsesADay(): void
+    {
+        $seed = $this->seedData([
+            'status' => ChargeStatus::Cancelled->value,
+            'trial_days' => 3,
+            'activated_on' => '2024-06-12',
+            'trial_ends_on' => '2024-06-15',
+            'cancelled_on' => '2024-06-12',
+        ]);
+        $this->chargeHelper->useCharge($seed['charge']->getReference());
+
+        $this->assertSame(2, $this->chargeHelper->remainingTrialDaysFromCancel());
+    }
+
+    public function testRepeatedSameDayReinstallsUseUpTheTrial(): void
+    {
+        $trialDays = 3;
+        $day = Carbon::parse('2024-06-12');
+        $seen = [];
+
+        while ($trialDays > 0 && count($seen) < 10) {
+            $seed = $this->seedData([
+                'charge_id' => 20000 + count($seen),
+                'status' => ChargeStatus::Cancelled->value,
+                'trial_days' => $trialDays,
+                'activated_on' => $day->format('Y-m-d'),
+                'trial_ends_on' => $day->copy()->addDays($trialDays)->format('Y-m-d'),
+                'cancelled_on' => $day->format('Y-m-d'),
+            ]);
+            $this->chargeHelper->useCharge($seed['charge']->getReference());
+
+            $trialDays = $this->chargeHelper->remainingTrialDaysFromCancel();
+            $seen[] = $trialDays;
+            $day->addDay();
+        }
+
+        $this->assertSame([2, 1, 0], $seen);
+    }
+
+    public function testTrialCancelledOnTheLastDayLeavesNothing(): void
+    {
+        $seed = $this->seedData([
+            'status' => ChargeStatus::Cancelled->value,
+            'trial_days' => 7,
+            'trial_ends_on' => '2020-01-10',
+            'cancelled_on' => '2020-01-09',
+        ]);
+        $this->chargeHelper->useCharge($seed['charge']->getReference());
+
+        $this->assertSame(0, $this->chargeHelper->remainingTrialDaysFromCancel());
     }
 
     public function testBeginEndPeriod(): void
@@ -167,6 +223,82 @@ class ChargeHelperTest extends TestCase
         $result = $this->chargeHelper->details($plan, $shop, $hostValue);
         $this->assertInstanceOf(PlanDetails::class, $result);
         $this->assertTrue(Str::contains($result->returnUrl, '&host='.urlencode($hostValue)));
+    }
+
+    public function testDetailsReturnUrlWithoutAPrefix(): void
+    {
+        $seed = $this->seedData([], [], 'recurring');
+        $result = $this->chargeHelper->details($seed['plan'], $seed['shop'], 'aG9zdA');
+
+        $this->assertSame($this->returnUrl('https://localhost/billing/process', $seed), $result->returnUrl);
+    }
+
+    #[DefineEnvironment('usePrefix')]
+    public function testDetailsReturnUrlIncludesThePrefix(): void
+    {
+        $seed = $this->seedData([], [], 'recurring');
+        $result = $this->chargeHelper->details($seed['plan'], $seed['shop'], 'aG9zdA');
+
+        $this->assertSame($this->returnUrl('https://localhost/shopify-app/billing/process', $seed), $result->returnUrl);
+    }
+
+    #[DefineEnvironment('usePrefix')]
+    public function testDetailsReturnUrlKeepsACustomBillingRedirectAsSet(): void
+    {
+        $seed = $this->seedData([], [], 'recurring');
+
+        $redirects = [
+            '/shopify-billing/process' => 'https://localhost/shopify-billing/process',
+            '/shopify-app/billing/process' => 'https://localhost/shopify-app/billing/process',
+        ];
+
+        foreach ($redirects as $redirect => $expected) {
+            $this->app['config']->set('shopify-app.billing_redirect', $redirect);
+            $result = $this->chargeHelper->details($seed['plan'], $seed['shop'], 'aG9zdA');
+
+            $this->assertSame($this->returnUrl($expected, $seed), $result->returnUrl);
+        }
+
+        // A full URL is used as it is
+        $this->app['config']->set('shopify-app.billing_redirect', 'https://billing.example.com/process');
+        $result = $this->chargeHelper->details($seed['plan'], $seed['shop'], 'aG9zdA');
+
+        $this->assertSame('https://billing.example.com/process?'.http_build_query([
+            'shop' => $seed['shop']->getDomain()->toNative(),
+            'host' => 'aG9zdA',
+        ]), $result->returnUrl);
+    }
+
+    #[DefineEnvironment('usePrefixWithManualBillingProcess')]
+    public function testDetailsReturnUrlKeepsTheDefaultWhenTheAppRegistersBillingProcess(): void
+    {
+        // The app registers its own billing process route, outside the package's prefix
+        Route::get('/billing/process/{plan}', fn () => '')->name('billing.process');
+        Route::getRoutes()->refreshNameLookups();
+
+        $seed = $this->seedData([], [], 'recurring');
+        $result = $this->chargeHelper->details($seed['plan'], $seed['shop'], 'aG9zdA');
+
+        $this->assertSame($this->returnUrl('https://localhost/billing/process', $seed), $result->returnUrl);
+    }
+
+    protected function usePrefix(Application $app): void
+    {
+        $app['config']->set('shopify-app.prefix', 'shopify-app');
+    }
+
+    protected function usePrefixWithManualBillingProcess(Application $app): void
+    {
+        $this->usePrefix($app);
+        $app['config']->set('shopify-app.manual_routes', 'billing.process');
+    }
+
+    protected function returnUrl(string $path, array $seed): string
+    {
+        return $path.'/'.$seed['plan']->getId()->toNative().'?'.http_build_query([
+            'shop' => $seed['shop']->getDomain()->toNative(),
+            'host' => 'aG9zdA',
+        ]);
     }
 
     protected function seedData($extraCharge = [], $extraPlan = [], $type = 'onetime'): array

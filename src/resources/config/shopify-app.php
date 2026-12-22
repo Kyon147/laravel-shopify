@@ -186,6 +186,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Shopify API Secret (Old)
+    |--------------------------------------------------------------------------
+    |
+    | This option is for the app's previous API secret while rotating it.
+    | Shopify can keep signing requests and webhooks with the old secret
+    | during the rotation, so signatures that fail with `api_secret` are
+    | checked against this one as well. Leave it empty once the rotation
+    | is complete.
+    |
+    */
+
+    'api_secret_old' => env('SHOPIFY_API_SECRET_OLD', ''),
+
+    /*
+    |--------------------------------------------------------------------------
     | Shopify API Scopes
     |--------------------------------------------------------------------------
     |
@@ -496,30 +511,11 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Shopify ScriptTags
-    |--------------------------------------------------------------------------
-    |
-    | This option is for defining scripttags.
-    |
-    */
-
-    'scripttags' => [
-        /*
-            [
-                'src' => env('SHOPIFY_SCRIPTTAG_1_SRC', 'https://example.com/some-controller/js-method-response'),
-                'event' => env('SHOPIFY_SCRIPTTAG_1_EVENT', 'onload'),
-                'display_scope' => env('SHOPIFY_SCRIPTTAG_1_DISPLAY_SCOPE', 'online_store')
-            ],
-            ...
-        */],
-
-    /*
-    |--------------------------------------------------------------------------
     | After Authenticate Job
     |--------------------------------------------------------------------------
     |
     | This option is for firing a job after a shop has been authenticated.
-    | This, like webhooks and scripttag jobs, will fire every time a shop
+    | This, like webhook jobs, will fire every time a shop
     | authenticates, not just once.
     |
     |
@@ -542,7 +538,7 @@ return [
     | Job Queues
     |--------------------------------------------------------------------------
     |
-    | This option is for setting a specific job queue for webhooks, scripttags,
+    | This option is for setting a specific job queue for webhooks,
     | after_authenticate_job, and offline-token migrate/refresh batch jobs.
     | Override per run with --queue= on the migrate/refresh Artisan commands.
     |
@@ -550,7 +546,6 @@ return [
 
     'job_queues' => [
         'webhooks' => env('WEBHOOKS_JOB_QUEUE', null),
-        'scripttags' => env('SCRIPTTAGS_JOB_QUEUE', null),
         'after_authenticate' => env('AFTER_AUTHENTICATE_JOB_QUEUE', null),
         'migrate_expiring_offline_tokens' => env('SHOPIFY_MIGRATE_OFFLINE_TOKENS_JOB_QUEUE', null),
         'refresh_expiring_offline_tokens' => env('SHOPIFY_REFRESH_OFFLINE_TOKENS_JOB_QUEUE', null),
@@ -560,7 +555,7 @@ return [
     | Job Connections
     |--------------------------------------------------------------------------
     |
-    | This option is for setting a specific job connection for webhooks, scripttags,
+    | This option is for setting a specific job connection for webhooks,
     | after_authenticate_job, and offline-token migrate/refresh batch jobs.
     | Override per run with --connection= on the migrate/refresh Artisan commands.
     |
@@ -568,7 +563,6 @@ return [
 
     'job_connections' => [
         'webhooks' => env('WEBHOOKS_JOB_CONNECTION', null),
-        'scripttags' => env('SCRIPTTAGS_JOB_CONNECTION', null),
         'after_authenticate' => env('AFTER_AUTHENTICATE_JOB_CONNECTION', null),
         'migrate_expiring_offline_tokens' => env('SHOPIFY_MIGRATE_OFFLINE_TOKENS_JOB_CONNECTION', null),
         'refresh_expiring_offline_tokens' => env('SHOPIFY_REFRESH_OFFLINE_TOKENS_JOB_CONNECTION', null),
@@ -637,12 +631,22 @@ return [
     | Checking theme compatibility
     |--------------------------------------------------------------------------
     |
-    | It is necessary to check if your application is compatible with
-    | the theme app blocks.
+    | On install, the package checks whether the shop's main theme supports
+    | theme app blocks and stores the result on the shop
+    | (`theme_support_level`). The check makes several REST calls to the
+    | theme and its assets. The package no longer acts on the result now that
+    | script tags have been removed, so turn it off if your app does not read
+    | `theme_support_level` itself.
     |
     */
 
     'theme_support' => [
+        /*
+         * Whether to check theme support on install.
+         * If you published this config before this option existed, the check
+         * stays on until you add it.
+         */
+        'enabled' => (bool) env('SHOPIFY_THEME_SUPPORT_CHECK', true),
         /*
          * Specify the name of the template the app will integrate with
          */
@@ -655,14 +659,6 @@ return [
          * Cache duration
          */
         'cache_duration' => 12,
-        /*
-         * At which levels of theme support the use of "theme app extension" is not available
-         * and script tags will be installed.
-         * Available levels: ThemeSupportLevel::Full, ::Partial and ::Unsupported (enum cases or their ->value).
-         */
-        'unacceptable_levels' => [
-            Osiset\ShopifyApp\Objects\Enums\ThemeSupportLevel::Unsupported->value,
-        ],
     ],
 
     /*
@@ -688,6 +684,19 @@ return [
     'frontend_type' => env('SHOPIFY_FRONTEND_TYPE', 'MPA'),
 
     'iframe_ancestors' => '',
+
+    /*
+    |--------------------------------------------------------------------------
+    | Iframe protection middleware groups
+    |--------------------------------------------------------------------------
+    |
+    | The middleware groups the IframeProtection middleware is added to.
+    | Use this when your Shopify routes live in their own group, so the
+    | rest of your web routes are left alone. Set it to an empty array
+    | to add the middleware to your routes yourself.
+    |
+    */
+    'iframe_protection_middleware_groups' => ['web'],
 
     /*
     |--------------------------------------------------------------------------

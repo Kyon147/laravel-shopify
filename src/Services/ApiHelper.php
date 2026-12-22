@@ -23,6 +23,7 @@ use Osiset\ShopifyApp\Objects\Transfers\UsageChargeDetails as UsageChargeDetails
 use Osiset\ShopifyApp\Objects\Values\ChargeReference;
 use Osiset\ShopifyApp\Objects\Values\NullableShopDomain;
 use Osiset\ShopifyApp\Util;
+use SensitiveParameter;
 
 /**
  * Basic helper class for API calls to Shopify.
@@ -150,12 +151,34 @@ class ApiHelper implements IApiHelper
             return $this->api->verifyRequest($request);
         }
 
+        if ($this->verifyRequestWithSecret($request, $secret)) {
+            return true;
+        }
+
+        // Shopify can sign with the old secret while a client secret rotation is in progress
+        $oldSecret = Util::getShopifyConfig('api_secret_old', $request['shop']);
+
+        return ! empty($oldSecret) && $oldSecret !== $secret && $this->verifyRequestWithSecret($request, $oldSecret);
+    }
+
+    /**
+     * Verify the HMAC of a request against a single secret.
+     *
+     * @param array  $request The request parameters.
+     * @param string $secret  The secret to verify against.
+     *
+     * @return bool
+     */
+    protected function verifyRequestWithSecret(array $request, string $secret): bool
+    {
         $params = $request;
         unset($params['hmac']);
         foreach ($params as $value) {
             if (! is_scalar($value) && $value !== null) {
-                // Arrays are not escaped by Shopify the same way, keep the existing behaviour
-                return $this->api->verifyRequest($request);
+                // Arrays are not escaped by Shopify the same way, build the message the same way the API library does
+                ksort($params);
+
+                return hash_equals(hash_hmac('sha256', urldecode(http_build_query($params)), $secret), $request['hmac']);
             }
         }
 
@@ -173,7 +196,7 @@ class ApiHelper implements IApiHelper
     /**
      * {@inheritdoc}
      */
-    public function performOfflineTokenExchange(string $token): ResponseAccess
+    public function performOfflineTokenExchange(#[SensitiveParameter] string $token): ResponseAccess
     {
         $shop = $this->getShopDomain($this->api->getSession())->toNative();
         $data = [
@@ -218,7 +241,7 @@ class ApiHelper implements IApiHelper
     /**
      * {@inheritdoc}
      */
-    public function refreshOfflineAccessToken(string $refreshToken): ResponseAccess
+    public function refreshOfflineAccessToken(#[SensitiveParameter] string $refreshToken): ResponseAccess
     {
         return $this->oauthAccessTokenPost([
             'client_id' => $this->api->getOptions()->getApiKey(),
@@ -233,7 +256,7 @@ class ApiHelper implements IApiHelper
      */
     public function exchangeNonExpiringOfflineTokenForExpiring(
         string $shopDomain,
-        string $nonExpiringOfflineAccessToken
+        #[SensitiveParameter] string $nonExpiringOfflineAccessToken
     ): ResponseAccess {
         $this->make(new Session($shopDomain, $nonExpiringOfflineAccessToken));
 
@@ -255,7 +278,7 @@ class ApiHelper implements IApiHelper
      *
      * @return ResponseAccess
      */
-    protected function oauthAccessTokenPost(array $json): ResponseAccess
+    protected function oauthAccessTokenPost(#[SensitiveParameter] array $json): ResponseAccess
     {
         $response = $this->api->request(
             'POST',
@@ -266,9 +289,10 @@ class ApiHelper implements IApiHelper
         );
 
         if (isset($response['errors']) && $response['errors'] === true) {
+            // The HTTP status is the code, so callers can tell a final refusal from a transient failure.
             throw new ApiException(
                 is_string($response['body']) ? $response['body'] : 'Unknown error',
-                0,
+                (int) ($response['status'] ?? 0),
                 $response['exception'] ?? null
             );
         }
@@ -299,22 +323,6 @@ class ApiHelper implements IApiHelper
         );
 
         return $response['body']['script_tags'];
-    }
-
-    /**
-     * {@inheritdoc}
-     * TODO: Convert to GraphQL.
-     */
-    public function createScriptTag(array $payload): ResponseAccess
-    {
-        // Fire the request
-        $response = $this->doRequest(
-            ApiMethod::Post,
-            '/admin/script_tags.json',
-            ['script_tag' => $payload]
-        );
-
-        return $response['body'];
     }
 
     /**
