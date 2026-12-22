@@ -86,5 +86,5 @@ jobs:
         run: vendor/bin/phpstan --memory-limit=-1
 
       - name: Upload coverage results
-        uses: codecov/codecov-action@29386c70ef20e286228c72b668a06fd0e8399192 # v1.5.2
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         if: matrix.coverage != 'none'
