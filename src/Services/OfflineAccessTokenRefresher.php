@@ -6,9 +6,11 @@ use Gnikyt\BasicShopifyAPI\Session;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Log;
 use Osiset\ShopifyApp\Contracts\ApiHelper as IApiHelper;
 use Osiset\ShopifyApp\Contracts\Commands\Shop as IShopCommand;
 use Osiset\ShopifyApp\Contracts\ShopModel;
+use Osiset\ShopifyApp\Exceptions\ApiException;
 use Osiset\ShopifyApp\Exceptions\OAuthTokenRefreshException;
 use Osiset\ShopifyApp\Objects\Values\AccessToken;
 use Osiset\ShopifyApp\Support\ApplicationOnlyOfflineAccess;
@@ -19,6 +21,16 @@ use Osiset\ShopifyApp\Util;
  */
 class OfflineAccessTokenRefresher
 {
+    protected const HTTP_UNAUTHORIZED = 401;
+
+    /**
+     * The errors Shopify gives, with a 401, for a refresh token that is expired, revoked, replaced
+     * or unknown. Its docs say `invalid_request`; a live request returned `invalid_grant`.
+     *
+     * @link https://shopify.dev/docs/apps/build/authentication-authorization/implement-token-exchange
+     */
+    protected const REJECTED_REFRESH_TOKEN_ERRORS = ['invalid_grant', 'invalid_request'];
+
     public function __construct(
         protected IApiHelper $apiHelper,
         protected IShopCommand $shopCommand,
@@ -85,7 +97,47 @@ class OfflineAccessTokenRefresher
                 $shop->getAccessToken()->toNative()
             );
 
-            $data = $this->apiHelper->make($session)->refreshOfflineAccessToken($refreshPlain);
+            try {
+                $data = $this->apiHelper->make($session)->refreshOfflineAccessToken($refreshPlain);
+            } catch (ApiException $e) {
+                if (! $this->refreshTokenWasRejected($e)) {
+                    throw $e;
+                }
+
+                // Shopify never accepts this token again. Drop it so the shop is treated as needing
+                // re-authentication (see hasCorruptExpiringTokenState) instead of failing every call.
+                // Only the token that was rejected is dropped: an OAuth callback does not take this
+                // lock, so a new pair may have been stored while the request was in flight.
+                $cleared = $shop->newQueryWithoutScopes()
+                    ->whereKey($shop->getKey())
+                    ->where('shopify_offline_refresh_token', $encrypted)
+                    ->update([
+                        'shopify_offline_refresh_token' => null,
+                        'shopify_offline_refresh_token_expires_at' => null,
+                    ]);
+
+                $shop->refresh();
+
+                if ($cleared === 0) {
+                    return;
+                }
+
+                Log::warning('Shopify rejected an offline refresh token; the shop must re-authenticate.', [
+                    'shop' => $shop->getDomain()->toNative(),
+                ]);
+
+                // A refresh can start while the access token is still usable (inside the skew
+                // window, or to renew the refresh token). The caller carries on with it.
+                if (! $shop->hasCorruptExpiringTokenState()) {
+                    return;
+                }
+
+                throw new OAuthTokenRefreshException(
+                    'Shopify rejected the offline refresh token; the shop must re-authenticate.',
+                    self::HTTP_UNAUTHORIZED,
+                    $e
+                );
+            }
 
             $expiresIn = (int) ($data['expires_in'] ?? 0);
             $refreshExpiresIn = (int) ($data['refresh_token_expires_in'] ?? 0);
@@ -192,6 +244,19 @@ class OfflineAccessTokenRefresher
     {
         return $this->offlineAccessTokenNeedsRefresh($shop)
             || $this->offlineRefreshTokenNeedsRenewal($shop, $renewalDays);
+    }
+
+    /**
+     * Whether Shopify refused the refresh token for good, as opposed to a failure worth retrying.
+     *
+     * The status matters as much as the error: Shopify answers a wrong client secret with
+     * `invalid_request` too, as a 400. Clearing the token on that would force every shop to
+     * re-authenticate over a configuration mistake.
+     */
+    protected function refreshTokenWasRejected(ApiException $e): bool
+    {
+        return $e->getCode() === self::HTTP_UNAUTHORIZED
+            && in_array($e->getMessage(), self::REJECTED_REFRESH_TOKEN_ERRORS, true);
     }
 
     protected function applicationOnlySynchronizer(): ApplicationOnlyOfflineAccessSynchronizer
