@@ -98,6 +98,15 @@ class VerifyShopifyExtensionTest extends TestCase
         $this->getJson('/extension', ['Authorization' => "Bearer {$token}"])->assertStatus(400);
     }
 
+    public function testMalformedClaimsAreRejected(): void
+    {
+        $token = $this->buildToken(['exp' => '1798088857']);
+        $this->getJson('/merchant-only', ['Authorization' => "Bearer {$token}"])->assertStatus(400);
+
+        $token = $this->buildExtensionToken(['dest' => ['shop-name.myshopify.com']]);
+        $this->getJson('/extension', ['Authorization' => "Bearer {$token}"])->assertStatus(400);
+    }
+
     public function testExtensionRouteRejectsExpiredToken(): void
     {
         factory($this->model)->create(['name' => 'shop-name.myshopify.com']);
