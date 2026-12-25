@@ -123,13 +123,9 @@ php artisan shopify-app:remove-script-tag example.myshopify.com --dry-run  # lis
 
 ### Theme support check
 
-On install, the package checks whether the shop's main theme supports theme app blocks and stores the result on the shop as `theme_support_level`. The check makes several REST calls to the theme and its assets. Nothing in the package uses the result now that script tags are gone, so if your app doesn't read `theme_support_level` either, turn the check off:
+The package no longer checks whether a shop's theme supports app blocks on install. That check made several REST calls on every install and re-authentication, and nothing in the package used its result once script tags were removed. `VerifyThemeSupport`, `ThemeHelper`, `setThemeSupportLevel()` and the `theme_support` config option have been removed, and `InstallShop` no longer returns `theme_support_level`.
 
-```dotenv
-SHOPIFY_THEME_SUPPORT_CHECK=false
-```
-
-If you published `config/shopify-app.php` before this option existed, add `'enabled' => (bool) env('SHOPIFY_THEME_SUPPORT_CHECK', true),` to its `theme_support` array first. Without it the check stays on.
+The `theme_support_level` column stays on the shops table, so existing values are kept, but the package no longer writes it. If your app needs to know whether a theme supports app blocks, check it with the GraphQL Admin API, as Shopify's [Verify theme support](https://shopify.dev/docs/apps/build/online-store/verify-support) guide shows (it needs the `read_themes` scope). The `theme_support` block and `SHOPIFY_THEME_SUPPORT_CHECK` can be deleted from a published `config/shopify-app.php` and `.env`.
 
 ## Issue or request?
 

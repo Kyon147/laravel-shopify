@@ -3,10 +3,7 @@
 namespace Osiset\ShopifyApp\Test\Actions;
 
 use Illuminate\Support\Facades\Crypt;
-use Mockery;
 use Osiset\ShopifyApp\Actions\InstallShop;
-use Osiset\ShopifyApp\Actions\VerifyThemeSupport;
-use Osiset\ShopifyApp\Objects\Enums\ThemeSupportLevel;
 use Osiset\ShopifyApp\Objects\Values\ShopDomain;
 use Osiset\ShopifyApp\Test\Stubs\Api as ApiStub;
 use Osiset\ShopifyApp\Test\TestCase;
@@ -153,7 +150,7 @@ class InstallShopTest extends TestCase
         $shop = factory($this->model)->create();
 
         $this->setApiStub();
-        ApiStub::stubResponses(['access_token_expiring', 'get_themes']);
+        ApiStub::stubResponses(['access_token_expiring']);
 
         $result = call_user_func(
             $this->action,
@@ -192,7 +189,7 @@ class InstallShopTest extends TestCase
         $this->assertFalse($result['completed']);
         $this->assertNull($result['url']);
         $this->assertNull($result['shop_id']);
-        $this->assertNull($result['theme_support_level']);
+        $this->assertArrayNotHasKey('theme_support_level', $result);
     }
 
     public function testManagedAppInstallWithExpiringOfflineUsesTokenExchange(): void
@@ -200,7 +197,7 @@ class InstallShopTest extends TestCase
         $this->app['config']->set('shopify-app.expiring_offline_tokens', true);
 
         $this->setApiStub();
-        ApiStub::stubResponses(['access_token', 'get_themes']);
+        ApiStub::stubResponses(['access_token']);
 
         $this->assertDatabaseMissing($this->model, [
             'name' => 'test.myshopify.com',
@@ -265,101 +262,21 @@ class InstallShopTest extends TestCase
         $this->assertSame('12345678', $shop->getAccessToken()->toNative());
     }
 
-    public function testWithCodeChecksAndStoresThemeSupportByDefault(): void
+    public function testInstallMakesNoThemeRequestsAndKeepsThemeSupportLevel(): void
     {
-        $shop = factory($this->model)->create(['theme_support_level' => null]);
-        $this->expectThemeSupportCheck(1, ThemeSupportLevel::FULL);
+        // A value stored by an earlier release stays as it was
+        $shop = factory($this->model)->create(['theme_support_level' => 2]);
 
         $this->setApiStub();
-        ApiStub::stubResponses(['access_token']);
+        // No responses are stubbed, so a theme request would find no fixture and fail the install
+        ApiStub::stubResponses([]);
 
         $result = call_user_func($this->action, $shop->getDomain(), '12345678');
 
         $shop->refresh();
 
         $this->assertTrue($result['completed']);
-        $this->assertSame(ThemeSupportLevel::FULL, $result['theme_support_level']);
-        $this->assertSame(ThemeSupportLevel::FULL, $shop->theme_support_level);
-    }
-
-    public function testWithCodeChecksThemeSupportWhenPublishedConfigLacksTheOption(): void
-    {
-        $themeSupport = $this->app['config']->get('shopify-app.theme_support');
-        unset($themeSupport['enabled']);
-        $this->app['config']->set('shopify-app.theme_support', $themeSupport);
-
-        $shop = factory($this->model)->create(['theme_support_level' => null]);
-        $this->expectThemeSupportCheck(1, ThemeSupportLevel::PARTIAL);
-
-        $this->setApiStub();
-        ApiStub::stubResponses(['access_token']);
-
-        $result = call_user_func($this->action, $shop->getDomain(), '12345678');
-
-        $shop->refresh();
-
-        $this->assertTrue($result['completed']);
-        $this->assertSame(ThemeSupportLevel::PARTIAL, $shop->theme_support_level);
-    }
-
-    public function testWithCodeSkipsThemeSupportCheckWhenDisabled(): void
-    {
-        $this->app['config']->set('shopify-app.theme_support.enabled', false);
-
-        $shop = factory($this->model)->create(['theme_support_level' => ThemeSupportLevel::UNSUPPORTED]);
-        $currentToken = $shop->getAccessToken();
-        $this->expectThemeSupportCheck(0);
-
-        $this->setApiStub();
-        ApiStub::stubResponses(['access_token']);
-
-        $result = call_user_func($this->action, $shop->getDomain(), '12345678');
-
-        $shop->refresh();
-
-        $this->assertTrue($result['completed']);
-        $this->assertNull($result['theme_support_level']);
-        $this->assertNotSame($currentToken->toNative(), $shop->getAccessToken()->toNative());
-        $this->assertSame(ThemeSupportLevel::UNSUPPORTED, $shop->theme_support_level);
-    }
-
-    public function testManagedAppInstallSkipsThemeSupportCheckWhenDisabled(): void
-    {
-        $this->app['config']->set('shopify-app.theme_support.enabled', false);
-        $this->expectThemeSupportCheck(0);
-
-        $this->setApiStub();
-        ApiStub::stubResponses(['access_token']);
-
-        $result = call_user_func(
-            $this->action,
-            ShopDomain::fromNative('test.myshopify.com'),
-            null,
-            '1234'
-        );
-
-        $this->assertTrue($result['completed']);
-        $this->assertNull($result['theme_support_level']);
-        $this->assertDatabaseHas($this->model, [
-            'id' => $result['shop_id']->toNative(),
-            'theme_support_level' => null,
-        ]);
-    }
-
-    /**
-     * Replace the theme support check with a mock and rebuild the action with it.
-     *
-     * @param int      $times
-     * @param int|null $level
-     *
-     * @return void
-     */
-    protected function expectThemeSupportCheck(int $times, ?int $level = null): void
-    {
-        $verifyThemeSupport = Mockery::mock(VerifyThemeSupport::class);
-        $verifyThemeSupport->shouldReceive('__invoke')->times($times)->andReturn($level ?? ThemeSupportLevel::FULL);
-
-        $this->app->instance(VerifyThemeSupport::class, $verifyThemeSupport);
-        $this->action = $this->app->make(InstallShop::class);
+        $this->assertArrayNotHasKey('theme_support_level', $result);
+        $this->assertEquals(2, $shop->theme_support_level);
     }
 }
