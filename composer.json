@@ -35,7 +35,6 @@
         "firebase/php-jwt": "^7.0",
         "funeralzone/valueobjects": "^0.5",
         "gnikyt/basic-shopify-api": "^9.0 || ^10.0 || ^11.0",
-        "jenssegers/agent": "^2.6",
         "laravel/framework": "^12.0 || ^13.0"
     },
     "require-dev": {
