@@ -32,7 +32,6 @@
         if (window.Livewire) {
             window.Livewire.hook('request', ({options}) => {
                 options.headers['Authorization'] = `Bearer ${window.sessionToken}`;
-                options.headers['Content-Type'] = 'application/json';
                 options.headers['X-Requested-With'] = 'XMLHttpRequest';
             });
         }
