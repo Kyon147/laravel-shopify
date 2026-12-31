@@ -2,6 +2,7 @@
 
 namespace Osiset\ShopifyApp\Test\Objects\Values;
 
+use Illuminate\Http\Request;
 use Osiset\ShopifyApp\Exceptions\InvalidShopDomainException;
 use Osiset\ShopifyApp\Objects\Values\ShopDomain;
 use Osiset\ShopifyApp\Test\TestCase;
@@ -43,5 +44,13 @@ class ShopDomainTest extends TestCase
         $this->expectException(InvalidShopDomainException::class);
 
         ShopDomain::fromNative('test.invalid-domain');
+    }
+
+    public function testIgnoresMalformedTokenInReferer(): void
+    {
+        $token = $this->buildToken(['dest' => ['https://shop-name.myshopify.com']]);
+        $request = Request::create('/', 'GET', [], [], [], ['HTTP_REFERER' => "https://localhost/?token={$token}"]);
+
+        $this->assertTrue(ShopDomain::fromRequest($request)->isNull());
     }
 }

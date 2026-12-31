@@ -4,11 +4,14 @@ namespace Osiset\ShopifyApp\Objects\Values;
 
 use Assert\Assert;
 use Assert\AssertionFailedException;
+use Assert\InvalidArgumentException;
+use Carbon\Exceptions\InvalidFormatException;
 use Funeralzone\ValueObjects\Scalars\StringTrait;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Osiset\ShopifyApp\Contracts\Objects\Values\SessionToken as SessionTokenValue;
 use Osiset\ShopifyApp\Contracts\Objects\Values\ShopDomain as ShopDomainValue;
+use Osiset\ShopifyApp\Exceptions\InvalidShopDomainException;
 use Osiset\ShopifyApp\Objects\Enums\SessionTokenSource;
 use Osiset\ShopifyApp\Util;
 
@@ -176,24 +179,23 @@ final class SessionToken implements SessionTokenValue
         $this->parts = explode('.', $this->string);
         $body = json_decode(Util::base64UrlDecode($this->parts[1]), true);
 
-        $this->tokenSource = $this->determineTokenSource($body);
-
-        // Confirm token is not malformed
+        // Confirm token is not malformed, the signature is not verified yet so nothing can be assumed
+        Assert::that($body)->isArray(self::EXCEPTION_MALFORMED);
         Assert::thatAll([
-            $body['dest'],
-            $body['aud'],
-            $body['exp'],
-            $body['nbf'],
-            $body['iat'],
-            $body['jti'],
-            ... $this->tokenSource === SessionTokenSource::APP
-                ? [
-                    $body['iss'] ?? '',
-                    $body['sub'] ?? '',
-                    $body['sid'],
-                ]
-                : [],
-        ])->notNull(self::EXCEPTION_MALFORMED);
+            $body['dest'] ?? null,
+            $body['aud'] ?? null,
+            $body['jti'] ?? null,
+            $body['iss'] ?? '',
+            $body['sub'] ?? '',
+            $body['sid'] ?? '',
+        ])->string(self::EXCEPTION_MALFORMED);
+        Assert::thatAll([
+            $body['exp'] ?? null,
+            $body['nbf'] ?? null,
+            $body['iat'] ?? null,
+        ])->integer(self::EXCEPTION_MALFORMED);
+
+        $this->tokenSource = $this->determineTokenSource($body);
 
         // Format the values
         $this->iss = $body['iss'] ?? '';
@@ -202,13 +204,19 @@ final class SessionToken implements SessionTokenValue
         $this->sub = $body['sub'] ?? '';
         $this->jti = $body['jti'];
         $this->sid = SessionId::fromNative($body['sid'] ?? '');
-        $this->exp = new Carbon($body['exp']);
-        $this->nbf = new Carbon($body['nbf']);
-        $this->iat = new Carbon($body['iat']);
 
-        // Parse the shop domain from the destination
-        $host = $this->findHost($body['dest']);
-        $this->shopDomain = NullableShopDomain::fromNative($host);
+        try {
+            $this->exp = new Carbon($body['exp']);
+            $this->nbf = new Carbon($body['nbf']);
+            $this->iat = new Carbon($body['iat']);
+
+            // Parse the shop domain from the destination
+            $host = $this->findHost($body['dest']);
+            $this->shopDomain = NullableShopDomain::fromNative($host);
+        } catch (InvalidFormatException|InvalidShopDomainException $e) {
+            // Timestamp out of range or not a shop domain
+            throw new InvalidArgumentException(self::EXCEPTION_MALFORMED, 0);
+        }
     }
 
     /**

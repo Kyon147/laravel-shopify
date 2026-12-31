@@ -92,7 +92,7 @@ class SessionTokenTest extends TestCase
     public function testShouldProcessForExpiredTokenStillInLeewayPeriod(): void
     {
         $now = Carbon::now();
-        $token = $this->buildToken(['exp' => (new Carbon($now))->subSeconds(SessionToken::LEEWAY_SECONDS - 2)]);
+        $token = $this->buildToken(['exp' => (new Carbon($now))->subSeconds(SessionToken::LEEWAY_SECONDS - 2)->unix()]);
         $st = SessionToken::fromNative($token);
 
         $this->assertInstanceOf(Carbon::class, $st->getLeewayExpiration());
@@ -104,14 +104,14 @@ class SessionTokenTest extends TestCase
     {
         $this->expectException(AssertionFailedException::class);
 
-        $token = $this->buildToken(['exp' => Carbon::now()->subSeconds(SessionToken::LEEWAY_SECONDS + 2)]);
+        $token = $this->buildToken(['exp' => Carbon::now()->subSeconds(SessionToken::LEEWAY_SECONDS + 2)->unix()]);
         SessionToken::fromNative($token);
     }
 
     public function testShouldProcessForNotBeforeTokenStillInLeewayPeriod(): void
     {
         $now = Carbon::now();
-        $token = $this->buildToken(['nbf' => (new Carbon($now))->addSeconds(SessionToken::LEEWAY_SECONDS - 2)]);
+        $token = $this->buildToken(['nbf' => (new Carbon($now))->addSeconds(SessionToken::LEEWAY_SECONDS - 2)->unix()]);
         $st = SessionToken::fromNative($token);
 
         $this->assertInstanceOf(Carbon::class, $st->getLeewayNotBefore());
@@ -123,14 +123,14 @@ class SessionTokenTest extends TestCase
     {
         $this->expectException(AssertionFailedException::class);
 
-        $token = $this->buildToken(['nbf' => Carbon::now()->addSeconds(SessionToken::LEEWAY_SECONDS + 2)]);
+        $token = $this->buildToken(['nbf' => Carbon::now()->addSeconds(SessionToken::LEEWAY_SECONDS + 2)->unix()]);
         SessionToken::fromNative($token);
     }
 
     public function testShouldProcessForIssuedAtTokenStillInLeewayPeriod(): void
     {
         $now = Carbon::now();
-        $token = $this->buildToken(['iat' => (new Carbon($now))->addSeconds(SessionToken::LEEWAY_SECONDS - 2)]);
+        $token = $this->buildToken(['iat' => (new Carbon($now))->addSeconds(SessionToken::LEEWAY_SECONDS - 2)->unix()]);
         $st = SessionToken::fromNative($token);
 
         $this->assertInstanceOf(Carbon::class, $st->getLeewayIssuedAt());
@@ -142,7 +142,7 @@ class SessionTokenTest extends TestCase
     {
         $this->expectException(AssertionFailedException::class);
 
-        $token = $this->buildToken(['iat' => Carbon::now()->addSeconds(SessionToken::LEEWAY_SECONDS + 2)]);
+        $token = $this->buildToken(['iat' => Carbon::now()->addSeconds(SessionToken::LEEWAY_SECONDS + 2)->unix()]);
         SessionToken::fromNative($token);
     }
 
@@ -152,6 +152,45 @@ class SessionTokenTest extends TestCase
 
         $token = $this->buildToken().'OOPS';
         SessionToken::fromNative($token);
+    }
+
+    /**
+     * @dataProvider malformedClaimsProvider
+     */
+    public function testShouldThrowExceptionForMalformedClaims(array $claims, array $missing = []): void
+    {
+        $this->tokenDefaults = array_diff_key($this->tokenDefaults, array_flip($missing));
+
+        $this->expectException(AssertionFailedException::class);
+        $this->expectExceptionMessage(SessionToken::EXCEPTION_MALFORMED);
+
+        SessionToken::fromNative($this->buildToken($claims));
+    }
+
+    public static function malformedClaimsProvider(): array
+    {
+        return [
+            'missing dest' => [[], ['dest']],
+            'missing aud' => [[], ['aud']],
+            'missing exp' => [[], ['exp']],
+            'missing nbf' => [[], ['nbf']],
+            'missing iat' => [[], ['iat']],
+            'missing jti' => [[], ['jti']],
+            'dest is an array' => [['dest' => ['https://shop-name.myshopify.com']]],
+            'dest is not a shop domain' => [['dest' => 'https://example.com']],
+            'aud is an array' => [['aud' => ['api-key']]],
+            'sid is an array' => [['sid' => ['session-id']]],
+            'exp is a string' => [['exp' => '1798088857']],
+            'exp is out of range' => [['exp' => PHP_INT_MAX]],
+        ];
+    }
+
+    public function testShouldThrowExceptionForTokenBodyThatIsNotAnObject(): void
+    {
+        $this->expectException(AssertionFailedException::class);
+        $this->expectExceptionMessage(SessionToken::EXCEPTION_MALFORMED);
+
+        SessionToken::fromNative('eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'.Util::base64UrlEncode('"text"').'.AAAA');
     }
 
     public function testShouldThrowExceptionForInvalidToken(): void
@@ -166,7 +205,7 @@ class SessionTokenTest extends TestCase
     {
         $this->expectException(AssertionFailedException::class);
 
-        $token = $this->buildToken(['exp' => Carbon::now()->subDay()]);
+        $token = $this->buildToken(['exp' => Carbon::now()->subDay()->unix()]);
         SessionToken::fromNative($token);
     }
 
