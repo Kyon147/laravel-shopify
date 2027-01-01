@@ -10,11 +10,9 @@ use Osiset\ShopifyApp\Contracts\Commands\Shop as IShopCommand;
 use Osiset\ShopifyApp\Contracts\Queries\Shop as IShopQuery;
 use Osiset\ShopifyApp\Contracts\ShopModel as IShopModel;
 use Osiset\ShopifyApp\Objects\Enums\AuthMode;
-use Osiset\ShopifyApp\Objects\Enums\ThemeSupportLevel as ThemeSupportLevelEnum;
 use Osiset\ShopifyApp\Objects\Values\AccessToken;
 use Osiset\ShopifyApp\Objects\Values\NullAccessToken;
 use Osiset\ShopifyApp\Objects\Values\ShopDomain;
-use Osiset\ShopifyApp\Objects\Values\ThemeSupportLevel;
 use Osiset\ShopifyApp\Util;
 
 class InstallShop
@@ -22,8 +20,7 @@ class InstallShop
     public function __construct(
         protected IShopQuery $shopQuery,
         protected IShopCommand $shopCommand,
-        protected IApiHelper $apiHelper,
-        protected VerifyThemeSupport $verifyThemeSupport
+        protected IApiHelper $apiHelper
     ) {
     }
 
@@ -59,13 +56,10 @@ class InstallShop
                 : $apiHelper->getAccessData($code, $grantMode);
             $this->persistShopifyOAuthTokens($shop, $data, $grantMode);
 
-            $themeSupportLevel = $this->checkThemeSupport($shop);
-
             return [
                 'completed' => true,
                 'url' => null,
                 'shop_id' => $shop->getId(),
-                'theme_support_level' => $themeSupportLevel,
             ];
         } catch (Exception $e) {
             if ($idToken !== null) {
@@ -77,33 +71,8 @@ class InstallShop
                 'completed' => false,
                 'url' => null,
                 'shop_id' => null,
-                'theme_support_level' => null,
             ];
         }
-    }
-
-    /**
-     * Check the theme support level and store it on the shop, unless
-     * `theme_support.enabled` is false. A failed check is not stored.
-     *
-     * @param IShopModel $shop
-     *
-     * @return int|null
-     */
-    protected function checkThemeSupport(IShopModel $shop): ?int
-    {
-        if (Util::getShopifyConfig('theme_support.enabled', $shop) === false) {
-            return ThemeSupportLevelEnum::NONE;
-        }
-
-        try {
-            $themeSupportLevel = call_user_func($this->verifyThemeSupport, $shop->getId());
-            $this->shopCommand->setThemeSupportLevel($shop->getId(), ThemeSupportLevel::fromNative($themeSupportLevel));
-        } catch (Exception $e) {
-            return ThemeSupportLevelEnum::NONE;
-        }
-
-        return $themeSupportLevel;
     }
 
     /**

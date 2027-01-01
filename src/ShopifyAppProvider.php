@@ -18,7 +18,6 @@ use Osiset\ShopifyApp\Actions\DeleteWebhooks as DeleteWebhooksAction;
 use Osiset\ShopifyApp\Actions\DispatchWebhooks as DispatchWebhooksAction;
 use Osiset\ShopifyApp\Actions\GetPlanUrl as GetPlanUrlAction;
 use Osiset\ShopifyApp\Actions\InstallShop as InstallShopAction;
-use Osiset\ShopifyApp\Actions\VerifyThemeSupport as VerifyThemeSupportAction;
 use Osiset\ShopifyApp\Console\AddVariablesCommand;
 use Osiset\ShopifyApp\Console\MigrateExpiringOfflineTokensCommand;
 use Osiset\ShopifyApp\Console\RefreshExpiringOfflineTokensCommand;
@@ -46,7 +45,6 @@ use Osiset\ShopifyApp\Services\ApplicationOnlyAccessTokenClient;
 use Osiset\ShopifyApp\Services\ApplicationOnlyOfflineAccessSynchronizer;
 use Osiset\ShopifyApp\Services\ChargeHelper;
 use Osiset\ShopifyApp\Services\OfflineAccessTokenRefresher;
-use Osiset\ShopifyApp\Services\ThemeHelper;
 use Osiset\ShopifyApp\Storage\Commands\Charge as ChargeCommand;
 use Osiset\ShopifyApp\Storage\Commands\Shop as ShopCommand;
 use Osiset\ShopifyApp\Storage\Observers\Shop as ShopObserver;
@@ -156,8 +154,7 @@ class ShopifyAppProvider extends ServiceProvider
             return new InstallShopAction(
                 $app->make(IShopQuery::class),
                 $app->make(IShopCommand::class),
-                $app->make(IApiHelper::class),
-                $app->make(VerifyThemeSupportAction::class)
+                $app->make(IApiHelper::class)
             );
         });
 
@@ -205,13 +202,6 @@ class ShopifyAppProvider extends ServiceProvider
                 $app->make(IPlanQuery::class),
                 $app->make(IChargeCommand::class),
                 $app->make(IShopCommand::class)
-            );
-        });
-
-        $this->app->bind(VerifyThemeSupportAction::class, function ($app) {
-            return new VerifyThemeSupportAction(
-                $app->make(IShopQuery::class),
-                $app->make(ThemeHelper::class)
             );
         });
 
