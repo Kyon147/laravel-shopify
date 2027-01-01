@@ -49,6 +49,23 @@ For more information, tutorials, etc., please view the project's [wiki](../../wi
 
 For full resources on this package, see the [wiki](../..//wiki).
 
+### Installation scopes
+
+`SHOPIFY_API_SCOPES` sets the default value of `api_scopes` in Laravel. The `verify.scopes` middleware
+checks granted scopes against the value resolved for the current shop.
+
+Which scopes the merchant sees at install time depends on the [installation flow](https://shopify.dev/docs/apps/build/cli-for-apps/app-configuration#access_scopes).
+
+- **Shopify managed installation** (`use_legacy_install_flow` omitted or `false`). Shopify uses the required
+  scopes in the active app version. Changing `.env` alone leaves the install prompt unchanged.
+- **Legacy installation** (`use_legacy_install_flow = true`). The package passes the shop's resolved
+  `api_scopes` in the authorization URL.
+
+For a CLI app using managed installation, set `scopes` under `[access_scopes]` in `shopify.app.toml`.
+`shopify app dev` applies changes to the selected development store. Use `shopify app deploy` to
+[deploy the updated scopes](https://shopify.dev/docs/apps/build/authentication-authorization/app-installation/manage-access-scopes).
+For an app created in the Dev Dashboard, release a new app version with the updated scopes.
+
 ### Request authentication
 
 Routes protected by `verify.shopify` require a valid Shopify session token in both SPA and MPA applications. Send it in `Authorization: Bearer <token>` or the `token` input. A store name, installed-store record, or Laravel session cookie alone does not authenticate a protected action.
